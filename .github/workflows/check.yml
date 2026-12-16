@@ -20,32 +20,23 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          sudo apt-get update -q; sudo apt-get install -y -q pulseaudio pulseaudio-utils libpulse0 || true
+          sudo apt-get update -q; sudo apt-get install -y -q libpulse0 || true
           export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
           export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME
           yes | sdkmanager --install "system-images;android-35;google_apis;x86_64" emulator platform-tools >/dev/null
           echo no | avdmanager create avd -n t -k "system-images;android-35;google_apis;x86_64" -d pixel_5
           printf "hw.audioInput=yes\nhw.audioOutput=yes\n" >> $ANDROID_AVD_HOME/t.avd/config.ini
-          pulseaudio --start --exit-idle-time=-1 || true
-          pactl load-module module-null-sink sink_name=feed rate=48000 || true
-          pactl set-default-sink feed; pactl set-default-source feed.monitor || true
-          python - <<'PY'
-          import numpy as np
-          from scipy.io import wavfile
-          t=np.arange(48000*900)/48000
-          wavfile.write('/tmp/tone.wav',48000,(0.3*32767*np.sin(2*np.pi*600*t)).astype('i2'))
-          PY
-          nohup paplay --device=feed /tmp/tone.wav >/dev/null 2>&1 &
           sudo sysctl -w net.ipv4.ip_local_reserved_ports=50005,50006
-          export QEMU_AUDIO_DRV=pa
-          nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -allow-host-audio -audio pa >/tmp/emu.log 2>&1 &
+          nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -grpc 8554 >/tmp/emu.log 2>&1 &
           sleep 25; cat /tmp/emu.log; df -h /; adb devices
           timeout 240 adb wait-for-device || { cat /tmp/emu.log; exit 1; }
           for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
           sleep 15
           adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-          pactl info | grep -i default; pactl list short sources; pactl list short sink-inputs; emulator -help-audio | head -20; cat $ANDROID_AVD_HOME/t.avd/config.ini | grep -i audio
-          python .github/e2e.py
+          pip install -q grpcio-tools
+          mkdir -p /tmp/g; python -m grpc_tools.protoc -I $ANDROID_HOME/emulator/lib -I $(python -c "import grpc_tools,os;print(os.path.dirname(grpc_tools.__file__))")/_proto --python_out=/tmp/g --grpc_python_out=/tmp/g emulator_controller.proto
+          nohup python .github/inject.py >/tmp/inject.log 2>&1 &
+          python .github/e2e.py || { cat /tmp/inject.log; exit 1; }
       - if: always()
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
