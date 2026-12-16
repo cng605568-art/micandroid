@@ -19,6 +19,7 @@ ph = FakePhone("127.0.0.1"); t = np.arange(480 * 1400) / 48000
 tone = 0.3 * np.sin(2 * np.pi * 600 * t); bursts = []
 start = time.perf_counter()
 for i in range(1400):
+    if i % 100 == 0: ph.send(type="ping", t=i)
     if i == 400: ImageGrab.grab().save("shots/live.png")
     if i == 500: ph.send(type="set", id=1, name="demon", on=True)
     if i == 700: ph.send(type="set", id=2, name="demon", on=False)
