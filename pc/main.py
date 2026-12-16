@@ -44,7 +44,7 @@ def _sharp_on_windows() -> None:
         ctypes.windll.winmm.timeBeginPeriod(1)
 
 
-def build():
+def build(**ports):
     import customtkinter as ctk
 
     from phonemic.config import Config
@@ -60,7 +60,7 @@ def build():
     config = Config(folder / "config.json")
     controller = Controller(config, Mixer(), Soundboard(folder / "sounds"))
     controller.start()
-    server = PhoneServer(controller)
+    server = PhoneServer(controller, **ports)
     server.start()
     return Window(config, controller, AudioOutput(controller.mixer), server)
 
@@ -73,7 +73,7 @@ def selftest(report: Path) -> int:
         from phonemic.engine import AUDIO_ERROR
         from phonemic.protocol import EFFECTS
 
-        window = build()
+        window = build(audio_port=0, control_port=0)  # any free ports
         if AUDIO_ERROR:
             raise RuntimeError(AUDIO_ERROR)
         if window.server.error:

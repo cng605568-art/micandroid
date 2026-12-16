@@ -13,9 +13,16 @@ from phonemic.soundboard import Soundboard
 
 
 def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    """A port that is free for both TCP and UDP."""
+    while True:
+        with socket.socket() as tcp, socket.socket(type=socket.SOCK_DGRAM) as udp:
+            tcp.bind(("0.0.0.0", 0))
+            port = tcp.getsockname()[1]
+            try:
+                udp.bind(("0.0.0.0", port))
+            except OSError:
+                continue
+            return port
 
 
 def eventually(check, timeout=3):
@@ -159,6 +166,16 @@ def test_port_in_use_is_explained(server):
     eventually(retry)
     assert connect(second).welcome["type"] == "welcome"
     second.stop()
+
+
+def test_reserved_port_is_explained(server, monkeypatch):
+    def refuse(*_):
+        raise PermissionError(10013, "forbidden")
+
+    monkeypatch.setattr("phonemic.server._listen", refuse)
+    blocked = PhoneServer(server.controller, 50005, 50006)
+    blocked.start()
+    assert blocked.error.startswith("Windows has reserved port")
 
 
 def test_config_survives_a_restart_and_bad_files(tmp_path):

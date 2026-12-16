@@ -69,7 +69,15 @@ Press **Open sounds folder** on the PC and drop in `.wav` files. They appear on 
 - **"The PC is not answering":** allow `PhoneMicPC.exe` in Windows Firewall for your network type. Guest Wi-Fi often blocks devices from seeing each other.
 - **Connected, but no audio arrives:** the firewall is blocking UDP port 50005.
 - **Crackling on Wi-Fi:** use 5 GHz, or USB.
-- **"Port 50005 is already in use":** the app is already open, or another program has the port. It keeps retrying by itself. If the message stays, restart the PC. With WSL, Docker or Hyper-V installed, running `net stop winnat` and then `net start winnat` as administrator also frees it.
+- **"Port 50005 is already in use":** the app is open twice, or another program has the port for a moment. It retries by itself.
+- **"Windows has reserved port 50005":** this happens with Hyper-V, WSL or Docker installed. Restarting the PC usually clears it. To stop it for good, open Command Prompt as administrator and run:
+
+  ```
+  net stop winnat
+  netsh int ipv4 add excludedportrange protocol=tcp startport=50005 numberofports=2 store=persistent
+  netsh int ipv4 add excludedportrange protocol=udp startport=50005 numberofports=2 store=persistent
+  net start winnat
+  ```
 
 `phonemic.log` next to the EXE has the details.
 

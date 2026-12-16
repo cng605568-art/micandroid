@@ -154,7 +154,11 @@ class PhoneServer:
                 opened.append((_listen(kind, host, port), job))
             except OSError as exc:
                 log.error("Port %d: %s", port, exc)
-                self.error = f"Port {port} is already in use. Is Phone Mic PC already open?"
+                if isinstance(exc, PermissionError):
+                    # WinError 10013: Hyper-V, WSL or Docker reserved a block of ports.
+                    self.error = f"Windows has reserved port {port}. Restart the PC."
+                else:
+                    self.error = f"Port {port} is already in use. Is this app open twice?"
                 for sock, _ in opened:
                     sock.close()
                 self._running = False

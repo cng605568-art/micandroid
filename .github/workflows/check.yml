@@ -26,6 +26,12 @@ jobs:
           foreach ($h in "HKLM","HKCU") { foreach ($k in "microphone","microphone\NonPackaged") { reg add "$h\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k" /v Value /d Allow /f } }
           Restart-Service Audiosrv -Force; Start-Sleep 3
           python -c "import sounddevice as sd; print(sd.query_hostapis()); print(sd.query_devices())"
+          netsh int ipv4 show excludedportrange protocol=tcp
+          net stop winnat
+          netsh int ipv4 add excludedportrange protocol=tcp startport=50005 numberofports=2 store=persistent
+          netsh int ipv4 add excludedportrange protocol=udp startport=50005 numberofports=2 store=persistent
+          net start winnat
+          netsh int ipv4 show excludedportrange protocol=tcp
           $app = Start-Process dist\PhoneMicPC.exe -PassThru
           Start-Sleep 12
           python ../.github/cable.py
