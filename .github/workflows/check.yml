@@ -35,8 +35,9 @@ jobs:
           PY
           nohup paplay --device=feed /tmp/tone.wav >/dev/null 2>&1 &
           export QEMU_AUDIO_DRV=pa
-          nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -allow-host-audio -skin 1080x2340 >/tmp/emu.log 2>&1 &
-          timeout 400 adb wait-for-device
+          nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -allow-host-audio >/tmp/emu.log 2>&1 &
+          sleep 25; cat /tmp/emu.log; df -h /; adb devices
+          timeout 240 adb wait-for-device || { cat /tmp/emu.log; exit 1; }
           for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
           sleep 15
           adb install -r android/app/build/outputs/apk/debug/app-debug.apk
@@ -44,8 +45,8 @@ jobs:
       - if: always()
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
-          mkdir -p shots; adb logcat -d -b main,crash | grep -iE "phonemic|AndroidRuntime|MicStream" | tail -150 > shots/log.txt; tail -50 /tmp/emu.log >> shots/log.txt
-          cat shots/log.txt | tail -60
+          mkdir -p shots; timeout 30 adb logcat -d -b main,crash | grep -iE "phonemic|AndroidRuntime|MicStream" | tail -150 > shots/log.txt; tail -50 /tmp/emu.log >> shots/log.txt
+          cat shots/log.txt | tail -60; pip install -q pillow; python .github/show.py shots
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: phone-shots, path: shots }
@@ -61,17 +62,12 @@ jobs:
       - run: pyinstaller --noconfirm PhoneMicPC.spec
       - shell: pwsh
         run: |
-          $t0 = Get-Date
+          mkdir shots
           $app = Start-Process dist\PhoneMicPC.exe -PassThru
           Start-Sleep 12
-          python -c "from PIL import ImageGrab; ImageGrab.grab().save('a.png')"
+          python -c "from PIL import ImageGrab; ImageGrab.grab().save('shots/a.png')"
           $ph = Start-Process python -ArgumentList "tests\fake_phone.py","127.0.0.1","--seconds","12" -PassThru
           Start-Sleep 4
-          python -c "from PIL import ImageGrab; ImageGrab.grab().save('b.png')"
-          Get-Process PhoneMicPC | Format-Table Id,CPU,WS
-          dir dist; dir dist\sounds; Get-Content dist\phonemic.log; Get-Content dist\config.json
-          python -c "import sounddevice as sd; print(sd.query_devices())"
+          python -c "from PIL import ImageGrab; ImageGrab.grab().save('shots/b.png')"
           Get-Process PhoneMicPC | Stop-Process -Force
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: pc-shots, path: "pc/*.png" }
+          python ../.github/show.py shots

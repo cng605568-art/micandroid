@@ -23,6 +23,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
@@ -142,7 +143,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun hideKeyboard() {
         screen.address.clearFocus()
-        ViewCompat.getWindowInsetsController(screen.address)?.hide(WindowInsetsCompat.Type.ime())
+        WindowCompat.getInsetsController(window, screen.address).hide(WindowInsetsCompat.Type.ime())
     }
 
     private fun has(permission: String): Boolean =
