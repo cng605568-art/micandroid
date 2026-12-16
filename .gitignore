@@ -1,0 +1,22 @@
+# Android
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+.idea/
+*.iml
+
+# Python
+__pycache__/
+.pytest_cache/
+.venv/
+pc/build/
+pc/dist/
+
+# Made by the PC app when it runs from source
+pc/config.json
+pc/config.json.tmp
+pc/phonemic.log*
+pc/sounds/
