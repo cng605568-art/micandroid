@@ -23,7 +23,8 @@ jobs:
       - run: pip install -r requirements-build.txt pillow
       - run: pyinstaller --noconfirm PhoneMicPC.spec
       - run: |
-          reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone" /v Value /d Allow /f
+          foreach ($h in "HKLM","HKCU") { foreach ($k in "microphone","microphone\NonPackaged") { reg add "$h\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k" /v Value /d Allow /f } }
+          Restart-Service Audiosrv -Force; Start-Sleep 3
           python -c "import sounddevice as sd; print(sd.query_hostapis()); print(sd.query_devices())"
           $app = Start-Process dist\PhoneMicPC.exe -PassThru
           Start-Sleep 12

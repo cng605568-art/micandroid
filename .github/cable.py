@@ -5,11 +5,16 @@ from fake_phone import FakePhone
 from PIL import ImageGrab
 os.makedirs("shots", exist_ok=True)
 apis = sd.query_hostapis()
-dev = [i for i, d in enumerate(sd.query_devices()) if d["max_input_channels"] and "cable output" in d["name"].lower() and "WASAPI" in apis[d["hostapi"]]["name"]]
-print("capture", dev, flush=True)
+devs = [(i, apis[d["hostapi"]]["name"]) for i, d in enumerate(sd.query_devices()) if d["max_input_channels"] and "cable output" in d["name"].lower()]
+devs.sort(key=lambda d: "WASAPI" not in d[1])
+print("capture", devs, flush=True)
 rec, stamps = [], []
 def cb(x, n, t, s): stamps.append(time.perf_counter()); rec.append(x[:, 0].copy())
-st = sd.InputStream(samplerate=48000, blocksize=480, device=dev[0], channels=1, dtype="float32", latency="low", callback=cb, extra_settings=sd.WasapiSettings(auto_convert=True)); st.start()
+for i, api in devs:
+    try:
+        st = sd.InputStream(samplerate=48000, blocksize=480, device=i, channels=2, dtype="float32", latency="low", callback=cb, extra_settings=sd.WasapiSettings(auto_convert=True) if "WASAPI" in api else None); st.start()
+        print("CABLE recording through", api, "latency", st.latency); break
+    except sd.PortAudioError as e: print(api, e)
 ph = FakePhone("127.0.0.1"); t = np.arange(480 * 1400) / 48000
 tone = 0.3 * np.sin(2 * np.pi * 600 * t); bursts = []
 start = time.perf_counter()
