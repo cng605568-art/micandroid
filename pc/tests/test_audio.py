@@ -35,6 +35,14 @@ def test_packet_round_trip():
     assert np.allclose(samples * 32768, pcm)
 
 
+def test_packet_matches_the_phone_app():
+    """Same bytes as android/app/src/test/java/com/phonemic/ProtocolTest.kt."""
+    packet = bytes.fromhex("504d010089abcdef0102030400000100ffff0001ff7f0080")
+    session, seq, samples = parse_packet(packet)
+    assert (session, seq) == (0x89ABCDEF, 0x01020304)
+    assert (samples * 32768).tolist() == [0, 1, -1, 256, 32767, -32768]
+
+
 @pytest.mark.parametrize("junk", [b"", b"PM", b"x" * 500, build_packet(1, 1, b"\0" * 9999)])
 def test_junk_packets_are_ignored(junk):
     assert parse_packet(junk) is None

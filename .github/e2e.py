@@ -50,7 +50,7 @@ def rate(sec):
 
 for p in ("RECORD_AUDIO", "POST_NOTIFICATIONS"): adb("shell", "pm", "grant", "com.phonemic", f"android.permission.{p}")
 print(adb("shell", "am", "start", "-W", "-n", "com.phonemic/.MainActivity"))
-time.sleep(4); shot("1-off"); b = bounds(); print(b)
+time.sleep(4); shot("1-off"); b = bounds(); print(b); print("hostmic", adb("emu", "avd", "hostmicon"))
 def tap(i): x0, y0, x1, y1 = b[i]; adb("shell", "input", "tap", str((x0+x1)//2), str((y0+y1)//2))
 tap("address"); time.sleep(1); adb("shell", "input", "text", "10.0.2.2"); time.sleep(1); shot("2-typed")
 tap("connect"); check("wifi connects", until(lambda: srv.status.connected), srv.status)

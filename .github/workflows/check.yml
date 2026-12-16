@@ -27,7 +27,7 @@ jobs:
           echo no | avdmanager create avd -n t -k "system-images;android-35;google_apis;x86_64" -d pixel_5
           printf "hw.audioInput=yes\nhw.audioOutput=yes\n" >> $ANDROID_AVD_HOME/t.avd/config.ini
           sudo sysctl -w net.ipv4.ip_local_reserved_ports=50005,50006
-          nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -grpc 8554 >/tmp/emu.log 2>&1 &
+          nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -allow-host-audio -grpc 8554 >/tmp/emu.log 2>&1 &
           sleep 25; cat /tmp/emu.log; df -h /; adb devices
           timeout 240 adb wait-for-device || { cat /tmp/emu.log; exit 1; }
           for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
