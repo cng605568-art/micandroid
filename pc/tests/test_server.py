@@ -150,6 +150,10 @@ def test_port_in_use_is_explained(server):
     second = PhoneServer(server.controller, server.audio_port, server.control_port)
     second.start()
     assert "already in use" in second.error
+    server.stop()
+    second.start()
+    assert not second.error
+    second.stop()
 
 
 def test_config_survives_a_restart_and_bad_files(tmp_path):

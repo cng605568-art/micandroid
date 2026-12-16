@@ -477,6 +477,8 @@ class Window(ctk.CTk):
             if self._ticks % 60 == 0:
                 self._draw_address()
                 self._revive_output()
+                if self.server.error:
+                    self.server.start()
         except Exception:
             log.exception("Updating the window failed")
         self._ticks += 1

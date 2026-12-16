@@ -35,6 +35,7 @@ jobs:
           wavfile.write('/tmp/tone.wav',48000,(0.3*32767*np.sin(2*np.pi*600*t)).astype('i2'))
           PY
           nohup paplay --device=feed /tmp/tone.wav >/dev/null 2>&1 &
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=50005,50006
           export QEMU_AUDIO_DRV=pa
           nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -allow-host-audio >/tmp/emu.log 2>&1 &
           sleep 25; cat /tmp/emu.log; df -h /; adb devices

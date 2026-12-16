@@ -135,6 +135,12 @@ class PhoneServer:
     # -- lifecycle ---------------------------------------------------------------
 
     def start(self) -> None:
+        """Open the ports. On failure `error` is set, and start() can be called again.
+
+        Windows lends ports above 49152 to any program, so a port can be taken
+        for a moment without this app being open twice.
+        """
+        self.error = ""
         jobs = (
             (socket.SOCK_STREAM, "0.0.0.0", self.control_port, self._accept_control),
             (socket.SOCK_DGRAM, "0.0.0.0", self.audio_port, self._receive_udp),
