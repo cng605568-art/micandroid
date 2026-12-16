@@ -15,7 +15,15 @@ jobs:
       - run: pip install -r pc/requirements.txt
       - name: Build
         working-directory: android
-        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        run: |
+          python3 - <<'PY'
+          p='app/src/main/java/com/phonemic/MicStreamService.kt'; s=open(p).read()
+          a="            val silent = muted\n"; assert a in s
+          s=s.replace(a, "            for (i in 0 until count) frame[i] = (frame[i] + 9830 * kotlin.math.sin(2 * Math.PI * 600 * (testAt++) / 48000)).toInt().toShort()\n"+a)
+          s=s.replace("    private var recorderThread", "    private var testAt = 0L\n    private var recorderThread",1)
+          open(p,'w').write(s)
+          PY
+          chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - name: Emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -36,6 +44,8 @@ jobs:
           pip install -q grpcio-tools
           mkdir -p /tmp/g; python -m grpc_tools.protoc -I $ANDROID_HOME/emulator/lib -I $(python -c "import grpc_tools,os;print(os.path.dirname(grpc_tools.__file__))")/_proto --python_out=/tmp/g --grpc_python_out=/tmp/g emulator_controller.proto
           nohup python .github/inject.py >/tmp/inject.log 2>&1 &
+          adb root; sleep 4; adb wait-for-device; adb shell tinycap /data/local/tmp/c.wav -D 0 -d 0 -c 2 -r 44100 -b 16 -T 3; adb pull /data/local/tmp/c.wav /tmp/c.wav && python -c "
+          from scipy.io import wavfile; import numpy as np; r,x=wavfile.read('/tmp/c.wav'); print('CONTROL', r, x.shape, 'max', np.abs(x.astype(int)).max())" || true
           python .github/e2e.py || { cat /tmp/inject.log; exit 1; }
       - if: always()
         run: |

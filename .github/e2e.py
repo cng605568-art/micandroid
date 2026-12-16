@@ -59,6 +59,9 @@ adb("shell", "dumpsys", "deviceidle", "whitelist", "+com.phonemic"); adb("shell"
 adb("shell", "am", "start", "-n", "com.phonemic/.MainActivity"); time.sleep(2); b = {**b, **bounds()}
 r = rate(5); check("100 packets a second", 97 < r < 103, f"{r:.1f}/s lost {srv.loss_percent:.2f}% via_usb {srv.status.via_usb}")
 x = last(2); check("tone heard", x.std() > .003, f"rms {x.std():.4f} freq {freq(x):.0f}")
+x = last(4).astype(float); w = 2*np.pi*600/48000
+e = x[2:] - 2*np.cos(w)*x[1:-1] + x[:-2]; print("CLEAN rms", x.std(), "residual rms", e.std(), "jumps", int((np.abs(e) > .02).sum()), "underruns", ctl.mixer.mic.underruns, "dropped", ctl.mixer.mic.dropped_samples)
+tap("demon"); time.sleep(3); print("DEMON freq", freq(last(1.5))); tap("demon"); time.sleep(1)
 for n in ("xbox", "demon", "lag"):
     tap(n); check(n + " on", until(lambda: n in ctl.mixer.active)); 
 time.sleep(1); shot("4-effects")
