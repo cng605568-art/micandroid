@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Field radio: olive case, bone lettering, one lamp colour per effect. Same as the PC app. -->
+    <color name="case_olive">#1B201A</color>
+    <color name="panel">#262D24</color>
+    <color name="pad">#374133</color>
+    <color name="bone">#ECE9DC</color>
+    <color name="faded">#A9B3A0</color>
+    <color name="ink">#14180F</color>
+    <color name="white">#FFFFFF</color>
+    <color name="green">#8BCB3F</color>
+    <color name="violet">#BE7BFF</color>
+    <color name="yellow">#FFC72C</color>
+    <color name="orange">#FF8A33</color>
+    <color name="red">#E5383B</color>
+</resources>

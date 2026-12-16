@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="edge">20dp</dimen>
+    <dimen name="gap">8dp</dimen>
+    <dimen name="bar_padding">14dp</dimen>
+    <dimen name="pad_height">76dp</dimen>
+</resources>
