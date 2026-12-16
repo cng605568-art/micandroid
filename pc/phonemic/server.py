@@ -160,6 +160,10 @@ class PhoneServer:
     def stop(self) -> None:
         self._running = False
         for sock in self._sockets:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)  # wakes a thread blocked on it
+            except OSError:
+                pass
             sock.close()
         session = self._session
         if session is not None:

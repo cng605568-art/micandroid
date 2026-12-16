@@ -1,0 +1,77 @@
+name: Check
+on: push
+permissions:
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - run: pip install -r pc/requirements.txt
+      - name: Build
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - name: Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q; sudo apt-get install -y -q pulseaudio pulseaudio-utils libpulse0 || true
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+          yes | sdkmanager --install "system-images;android-35;google_apis;x86_64" emulator platform-tools >/dev/null
+          echo no | avdmanager create avd -n t -k "system-images;android-35;google_apis;x86_64" -d pixel_5
+          pulseaudio --start --exit-idle-time=-1 || true
+          pactl load-module module-null-sink sink_name=feed rate=48000 || true
+          pactl set-default-sink feed; pactl set-default-source feed.monitor || true
+          python - <<'PY'
+          import numpy as np
+          from scipy.io import wavfile
+          t=np.arange(48000*900)/48000
+          wavfile.write('/tmp/tone.wav',48000,(0.3*32767*np.sin(2*np.pi*600*t)).astype('i2'))
+          PY
+          nohup paplay --device=feed /tmp/tone.wav >/dev/null 2>&1 &
+          export QEMU_AUDIO_DRV=pa
+          nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -allow-host-audio -skin 1080x2340 >/tmp/emu.log 2>&1 &
+          timeout 400 adb wait-for-device
+          for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
+          sleep 15
+          adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+          python .github/e2e.py
+      - if: always()
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          mkdir -p shots; adb logcat -d -b main,crash | grep -iE "phonemic|AndroidRuntime|MicStream" | tail -150 > shots/log.txt; tail -50 /tmp/emu.log >> shots/log.txt
+          cat shots/log.txt | tail -60
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: phone-shots, path: shots }
+  pc:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: pc } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - run: pip install -r requirements-build.txt pillow
+      - run: pyinstaller --noconfirm PhoneMicPC.spec
+      - shell: pwsh
+        run: |
+          $t0 = Get-Date
+          $app = Start-Process dist\PhoneMicPC.exe -PassThru
+          Start-Sleep 12
+          python -c "from PIL import ImageGrab; ImageGrab.grab().save('a.png')"
+          $ph = Start-Process python -ArgumentList "tests\fake_phone.py","127.0.0.1","--seconds","12" -PassThru
+          Start-Sleep 4
+          python -c "from PIL import ImageGrab; ImageGrab.grab().save('b.png')"
+          Get-Process PhoneMicPC | Format-Table Id,CPU,WS
+          dir dist; dir dist\sounds; Get-Content dist\phonemic.log; Get-Content dist\config.json
+          python -c "import sounddevice as sd; print(sd.query_devices())"
+          Get-Process PhoneMicPC | Stop-Process -Force
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: pc-shots, path: "pc/*.png" }
