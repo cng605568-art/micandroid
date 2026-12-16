@@ -25,6 +25,7 @@ jobs:
           export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME
           yes | sdkmanager --install "system-images;android-35;google_apis;x86_64" emulator platform-tools >/dev/null
           echo no | avdmanager create avd -n t -k "system-images;android-35;google_apis;x86_64" -d pixel_5
+          printf "hw.audioInput=yes\nhw.audioOutput=yes\n" >> $ANDROID_AVD_HOME/t.avd/config.ini
           pulseaudio --start --exit-idle-time=-1 || true
           pactl load-module module-null-sink sink_name=feed rate=48000 || true
           pactl set-default-sink feed; pactl set-default-source feed.monitor || true

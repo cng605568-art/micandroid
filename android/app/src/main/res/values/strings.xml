@@ -21,7 +21,7 @@
     <string name="over_wifi">Wi-Fi</string>
     <string name="over_usb">USB</string>
     <string name="message_bad_address">That address does not work. Copy it exactly from the PC window.</string>
-    <string name="message_unreachable">The PC is not answering. Check that Phone Mic PC is open, both are on the same Wi-Fi, and Windows Firewall allows it.</string>
+    <string name="message_unreachable">The PC is not answering. Open Phone Mic PC, use the same Wi-Fi, and allow it in Windows Firewall.</string>
     <string name="message_unreachable_usb">The PC is not answering over USB. Plug in the cable and press \"Set up USB cable mode\" on the PC.</string>
     <string name="message_busy">Another phone is connected to this PC. Disconnect it first.</string>
     <string name="message_version">The phone app and the PC app do not match. Install both from the same build.</string>

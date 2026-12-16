@@ -151,8 +151,13 @@ def test_port_in_use_is_explained(server):
     second.start()
     assert "already in use" in second.error
     server.stop()
-    second.start()
-    assert not second.error
+
+    def retry():
+        second.start()
+        return not second.error
+
+    eventually(retry)
+    assert connect(second).welcome["type"] == "welcome"
     second.stop()
 
 
