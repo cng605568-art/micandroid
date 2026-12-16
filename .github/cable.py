@@ -1,0 +1,37 @@
+import sys, threading, time, os
+sys.path[:0] = ["tests", "."]
+import numpy as np, sounddevice as sd
+from fake_phone import FakePhone
+from PIL import ImageGrab
+os.makedirs("shots", exist_ok=True)
+apis = sd.query_hostapis()
+dev = [i for i, d in enumerate(sd.query_devices()) if d["max_input_channels"] and "cable output" in d["name"].lower() and "WASAPI" in apis[d["hostapi"]]["name"]]
+print("capture", dev, flush=True)
+rec, stamps = [], []
+def cb(x, n, t, s): stamps.append(time.perf_counter()); rec.append(x[:, 0].copy())
+st = sd.InputStream(samplerate=48000, blocksize=480, device=dev[0], channels=1, dtype="float32", latency="low", callback=cb, extra_settings=sd.WasapiSettings(auto_convert=True)); st.start()
+ph = FakePhone("127.0.0.1"); t = np.arange(480 * 1400) / 48000
+tone = 0.3 * np.sin(2 * np.pi * 600 * t); bursts = []
+start = time.perf_counter()
+for i in range(1400):
+    if i == 400: ImageGrab.grab().save("shots/live.png")
+    if i == 500: ph.send(type="set", id=1, name="demon", on=True)
+    if i == 700: ph.send(type="set", id=2, name="demon", on=False)
+    silent = 800 <= i and (i - 800) % 60 >= 10
+    if i >= 800 and (i - 800) % 60 == 0: bursts.append(time.perf_counter())
+    ph.audio(np.zeros(480) if silent else tone[i*480:(i+1)*480])
+    while time.perf_counter() < start + (i + 1) * .01: time.sleep(.0005)
+time.sleep(.5); st.stop()
+x = np.concatenate(rec); base = stamps[0] - .01
+def at(sec): k = int((start + sec - base) * 48000); return x[k:k + 72000]
+def freq(y): s = np.abs(np.fft.rfft(y * np.hanning(len(y)))); return np.fft.rfftfreq(len(y), 1/48000)[s.argmax()]
+y = at(2.5); w = 2*np.pi*600/48000; e = y[2:] - 2*np.cos(w)*y[1:-1] + y[:-2]
+print("CABLE plain freq", freq(y), "rms", y.std(), "jumps", int((abs(e) > .02).sum()))
+print("CABLE demon freq", freq(at(5.4)))
+# sample-accurate onset: position in the stream mapped to arrival time of its block
+on = np.abs(x) > .1; lat = []
+for b in bursts:
+    for j, s in enumerate(stamps):
+        if s > b and on[j*480:(j+1)*480].any(): lat.append((s - b) * 1000); break
+print("CABLE latency ms send->recorded", [round(v) for v in lat], "median", np.median(lat))
+ph.close()

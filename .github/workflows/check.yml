@@ -4,54 +4,30 @@ permissions:
   contents: read
 jobs:
   phone:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults: { run: { working-directory: pc, shell: pwsh } }
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: "17" }
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
-      - run: pip install -r pc/requirements.txt
-      - name: Build
-        working-directory: android
+      - name: VB-Cable
         run: |
-          python3 - <<'PY'
-          p='app/src/main/java/com/phonemic/MicStreamService.kt'; s=open(p).read()
-          a="            val silent = muted\n"; assert a in s
-          s=s.replace(a, "            for (i in 0 until count) frame[i] = (frame[i] + 9830 * kotlin.math.sin(2 * Math.PI * 600 * (testAt++) / 48000)).toInt().toShort()\n"+a)
-          s=s.replace("    private var recorderThread", "    private var testAt = 0L\n    private var recorderThread",1)
-          open(p,'w').write(s)
-          PY
-          chmod +x gradlew && ./gradlew assembleDebug --no-daemon
-      - name: Emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          sudo apt-get update -q; sudo apt-get install -y -q libpulse0 || true
-          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
-          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME
-          yes | sdkmanager --install "system-images;android-35;google_apis;x86_64" emulator platform-tools >/dev/null
-          echo no | avdmanager create avd -n t -k "system-images;android-35;google_apis;x86_64" -d pixel_5
-          printf "hw.audioInput=yes\nhw.audioOutput=yes\n" >> $ANDROID_AVD_HOME/t.avd/config.ini
-          sudo sysctl -w net.ipv4.ip_local_reserved_ports=50005,50006
-          nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -allow-host-audio -grpc 8554 >/tmp/emu.log 2>&1 &
-          sleep 25; cat /tmp/emu.log; df -h /; adb devices
-          timeout 240 adb wait-for-device || { cat /tmp/emu.log; exit 1; }
-          for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
-          sleep 15
-          adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-          pip install -q grpcio-tools
-          mkdir -p /tmp/g; python -m grpc_tools.protoc -I $ANDROID_HOME/emulator/lib -I $(python -c "import grpc_tools,os;print(os.path.dirname(grpc_tools.__file__))")/_proto --python_out=/tmp/g --grpc_python_out=/tmp/g emulator_controller.proto
-          nohup python .github/inject.py >/tmp/inject.log 2>&1 &
-          adb root; sleep 4; adb wait-for-device; adb shell tinycap /data/local/tmp/c.wav -D 0 -d 0 -c 2 -r 44100 -b 16 -T 3; adb pull /data/local/tmp/c.wav /tmp/c.wav && python -c "
-          from scipy.io import wavfile; import numpy as np; r,x=wavfile.read('/tmp/c.wav'); print('CONTROL', r, x.shape, 'max', np.abs(x.astype(int)).max())" || true
-          python .github/e2e.py || { cat /tmp/inject.log; exit 1; }
-      - if: always()
-        run: |
-          export PATH=$ANDROID_HOME/platform-tools:$PATH
-          mkdir -p shots; timeout 30 adb logcat -d -b main,crash | grep -iE "phonemic|AndroidRuntime|MicStream" | tail -150 > shots/log.txt; tail -50 /tmp/emu.log >> shots/log.txt
-          cat shots/log.txt | tail -60; pip install -q pillow; python .github/show.py shots
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: phone-shots, path: shots }
+          foreach ($v in "45","43") { try { Invoke-WebRequest "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack$v.zip" -OutFile vb.zip; break } catch { "$v $_" } }
+          Expand-Archive vb.zip C:\vb -Force; dir C:\vb
+          Get-ChildItem C:\vb\*.cat | ForEach-Object { $c = (Get-AuthenticodeSignature $_).SignerCertificate; "$($_.Name) $($c.Subject)"; Export-Certificate -Cert $c -FilePath C:\vb\x.cer | Out-Null; Import-Certificate C:\vb\x.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null }
+          $p = Start-Process C:\vb\VBCABLE_Setup_x64.exe -ArgumentList "-i","-h" -PassThru
+          $p.WaitForExit(90000); "exit $($p.ExitCode)"
+          Set-Service Audiosrv -StartupType Automatic; Restart-Service Audiosrv -Force; Start-Sleep 5
+          Get-PnpDevice -Class MEDIA,AudioEndpoint -ErrorAction SilentlyContinue | Format-Table Status,Class,FriendlyName
+      - run: pip install -r requirements-build.txt pillow
+      - run: pyinstaller --noconfirm PhoneMicPC.spec
+      - run: |
+          reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone" /v Value /d Allow /f
+          python -c "import sounddevice as sd; print(sd.query_hostapis()); print(sd.query_devices())"
+          $app = Start-Process dist\PhoneMicPC.exe -PassThru
+          Start-Sleep 12
+          python ../.github/cable.py
+          Get-Content dist\phonemic.log; Get-Content dist\config.json
+          python ../.github/show.py shots
+          Stop-Process -Name PhoneMicPC -Force
