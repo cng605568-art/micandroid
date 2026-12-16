@@ -59,6 +59,7 @@ time.sleep(3); shot("3-connected-battery")
 adb("shell", "dumpsys", "deviceidle", "whitelist", "+com.phonemic"); adb("shell", "input", "keyevent", "3"); time.sleep(1)
 adb("shell", "am", "start", "-n", "com.phonemic/.MainActivity"); time.sleep(2); b = {**b, **bounds()}
 r = rate(5); check("100 packets a second", 97 < r < 103, f"{r:.1f}/s lost {srv.loss_percent:.2f}% via_usb {srv.status.via_usb}")
+time.sleep(3); print("SRC-OUT", subprocess.run("pactl list short source-outputs; pactl list short sink-inputs", shell=True, capture_output=True, text=True).stdout)
 x = last(2); check("tone heard", x.std() > .003, f"rms {x.std():.4f} freq {freq(x):.0f}")
 for n in ("xbox", "demon", "lag"):
     tap(n); check(n + " on", until(lambda: n in ctl.mixer.active)); 
