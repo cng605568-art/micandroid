@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/case_olive"
+    android:orientation="vertical"
+    tools:context=".MainActivity">
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/edge"
+            android:paddingTop="12dp"
+            android:paddingEnd="@dimen/edge"
+            android:paddingBottom="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/Heading"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="@string/app_name"
+                    android:textSize="26sp" />
+
+                <TextView
+                    android:id="@+id/badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:background="@drawable/pill"
+                    android:fontFamily="sans-serif-condensed"
+                    android:gravity="center"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    tools:text="Connected" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:labelFor="@id/address"
+                android:text="@string/address_label"
+                android:textColor="@color/faded"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/address"
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:layout_weight="1"
+                    android:autofillHints=""
+                    android:background="@drawable/rounded"
+                    android:digits="0123456789."
+                    android:fontFamily="sans-serif-condensed"
+                    android:hint="@string/address_hint"
+                    android:imeOptions="actionGo"
+                    android:inputType="numberDecimal"
+                    android:maxLength="15"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:textColor="@color/bone"
+                    android:textColorHint="@color/faded"
+                    android:textSize="22sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/usb"
+                    style="@style/Pad"
+                    android:layout_width="72dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="@dimen/gap"
+                    android:text="@string/use_usb" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/connect"
+                style="@style/Pad.Wide"
+                android:layout_marginTop="@dimen/gap"
+                android:text="@string/connect" />
+
+            <com.phonemic.LevelMeterView
+                android:id="@+id/meter"
+                android:layout_width="match_parent"
+                android:layout_height="16dp"
+                android:layout_marginTop="14dp"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/message"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:accessibilityLiveRegion="polite"
+                android:minLines="2"
+                android:textColor="@color/faded"
+                android:textSize="14sp"
+                tools:text="@string/message_off" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/allow_background"
+                style="@style/Pad.Wide"
+                android:layout_height="44dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/allow_background"
+                android:textColor="@color/yellow"
+                android:textSize="15sp"
+                android:visibility="gone" />
+
+            <TextView
+                style="@style/Heading"
+                android:layout_marginTop="12dp"
+                android:text="@string/effects" />
+
+            <LinearLayout style="@style/TileRow">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/xbox"
+                    style="@style/Pad.Tile"
+                    android:text="@string/xbox" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/demon"
+                    style="@style/Pad.Tile"
+                    android:text="@string/demon" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/lag"
+                    style="@style/Pad.Tile"
+                    android:text="@string/lag" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:baselineAligned="true"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/Heading"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="@string/soundboard" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/soundboard_hint"
+                    android:textColor="@color/faded"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/TileRow">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/sound1"
+                    style="@style/Pad.Tile"
+                    android:text="@string/empty_pad" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/sound2"
+                    style="@style/Pad.Tile"
+                    android:text="@string/empty_pad" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/sound3"
+                    style="@style/Pad.Tile"
+                    android:text="@string/empty_pad" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/TileRow">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/sound4"
+                    style="@style/Pad.Tile"
+                    android:text="@string/empty_pad" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/sound5"
+                    style="@style/Pad.Tile"
+                    android:text="@string/empty_pad" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/sound6"
+                    style="@style/Pad.Tile"
+                    android:text="@string/empty_pad" />
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <!-- Always in thumb reach, never scrolled away. -->
+    <LinearLayout
+        android:id="@+id/bottom_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/panel"
+        android:baselineAligned="false"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/edge"
+        android:paddingTop="@dimen/bar_padding"
+        android:paddingEnd="@dimen/edge"
+        android:paddingBottom="@dimen/bar_padding">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/mute"
+            style="@style/Pad"
+            android:layout_width="0dp"
+            android:layout_height="84dp"
+            android:layout_weight="2"
+            android:text="@string/mute"
+            android:textSize="20sp"
+            app:strokeColor="@color/red"
+            app:strokeWidth="2dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/radio"
+            style="@style/Pad"
+            android:layout_width="0dp"
+            android:layout_height="84dp"
+            android:layout_marginStart="@dimen/gap"
+            android:layout_weight="3"
+            android:text="@string/radio"
+            android:textSize="20sp"
+            app:strokeColor="@color/orange"
+            app:strokeWidth="2dp" />
+    </LinearLayout>
+</LinearLayout>

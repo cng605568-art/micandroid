@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Phone Mic</string>
+
+    <string name="address_label">PC address</string>
+    <string name="address_hint">192.168.1.23</string>
+    <string name="use_usb">USB</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="allow_background">Let the mic run while the screen is locked</string>
+
+    <string name="badge_off">Off</string>
+    <string name="badge_connecting">Connecting</string>
+    <string name="badge_connected">Connected</string>
+
+    <string name="message_off">Open Phone Mic PC on your computer and type the address it shows.</string>
+    <string name="message_no_address">Type the address shown at the top of the PC window.</string>
+    <string name="message_connecting">Looking for the PC.</string>
+    <string name="message_live">Live over %1$s</string>
+    <string name="message_live_ping">Live over %1$s, %2$d ms round trip</string>
+    <string name="over_wifi">Wi-Fi</string>
+    <string name="over_usb">USB</string>
+    <string name="message_bad_address">That address does not work. Copy it exactly from the PC window.</string>
+    <string name="message_unreachable">The PC is not answering. Open Phone Mic PC, use the same Wi-Fi, and allow it in Windows Firewall.</string>
+    <string name="message_unreachable_usb">The PC is not answering over USB. Plug in the cable and press \"Set up USB cable mode\" on the PC.</string>
+    <string name="message_busy">Another phone is connected to this PC. Disconnect it first.</string>
+    <string name="message_version">The phone app and the PC app do not match. Install both from the same build.</string>
+    <string name="message_no_microphone">Phone Mic needs the microphone. Tap Connect and allow it.</string>
+    <string name="message_microphone_failed">The microphone would not start. Close other apps that use it.</string>
+
+    <string name="effects">Voice effects</string>
+    <string name="xbox">Xbox\n2009</string>
+    <string name="demon">Demon</string>
+    <string name="lag">Wi-Fi\nlag</string>
+    <string name="soundboard">Soundboard</string>
+    <string name="soundboard_hint">Hold any sound to stop</string>
+    <string name="empty_pad">Empty</string>
+    <string name="radio">Hold for walkie-talkie</string>
+    <string name="mute">Mute</string>
+    <string name="muted">Muted</string>
+    <string name="unmute">Unmute</string>
+
+    <string name="notice_channel">Microphone stream</string>
+    <string name="notice_connecting">Looking for the PC at %1$s</string>
+    <string name="notice_live">Microphone is live to %1$s</string>
+    <string name="notice_live_usb">Microphone is live over USB</string>
+    <string name="notice_muted">Connected, muted</string>
+</resources>
