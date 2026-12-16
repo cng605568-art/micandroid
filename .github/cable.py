@@ -41,3 +41,27 @@ for b in bursts:
         if s > b and on[j*480:(j+1)*480].any(): lat.append((s - b) * 1000); break
 print("CABLE latency ms send->recorded", [round(v) for v in lat], "median", np.median(lat))
 ph.close()
+# --- VB-Cable alone: same stream settings, no Phone Mic involved
+import subprocess
+subprocess.run(["taskkill", "/im", "PhoneMicPC.exe", "/f"], capture_output=True); time.sleep(2)
+out = [i for i, d in enumerate(sd.query_devices()) if d["max_output_channels"] and d["name"].lower().startswith("cable input") and "WASAPI" in apis[d["hostapi"]]["name"]][0]
+def measure(tag):
+    rec.clear(); stamps.clear(); sent = []; n = [0]
+    wave = (0.3 * np.sin(2 * np.pi * 600 * np.arange(480) / 48000)).astype("f4")
+    def play(o, k, tm, s):
+        n[0] += 1; o.fill(0)
+        if n[0] > 100 and n[0] % 60 < 3:
+            if n[0] % 60 == 0: sent.append(time.perf_counter())
+            o[:] = wave[:, None]
+    i = [i for i, a in devs if "WASAPI" in a][0]
+    a = sd.InputStream(samplerate=48000, blocksize=480, device=i, channels=2, dtype="float32", latency="low", callback=cb, extra_settings=sd.WasapiSettings(auto_convert=True))
+    b = sd.OutputStream(samplerate=48000, blocksize=480, device=out, channels=2, dtype="float32", latency="low", callback=play, extra_settings=sd.WasapiSettings(auto_convert=True))
+    a.start(); b.start(); time.sleep(8); b.stop(); a.stop(); a.close(); b.close()
+    lat = []
+    for q in sent:
+        for s, r in zip(stamps, rec):
+            if s > q and (abs(r) > .1).any(): lat.append((s - q) * 1000); break
+    print("CABLE", tag, "median", np.median(lat), [round(v) for v in lat][:12])
+measure("alone, default settings")
+k = subprocess.run(r'reg query "HKLM\SYSTEM\CurrentControlSet\Services\VBAudioVACMME" /s', shell=True, capture_output=True, text=True).stdout
+print("CABLE registry", k[:1500])
