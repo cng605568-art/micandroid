@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import realtime
 from .paths import bundled_dir
 from .protocol import SAMPLE_RATE
 
@@ -156,6 +157,7 @@ class DeepFilter:
 
     def _work(self) -> None:
         try:
+            realtime.prepare()  # it depends on fine timers
             began = time.perf_counter()
             # The very first blocks are slow, and the plugin would stay late
             # after that. Spend them on a copy that is thrown away.
