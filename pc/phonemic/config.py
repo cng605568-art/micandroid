@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -13,6 +14,7 @@ DEFAULTS: dict = {
     "output_device": "",
     "monitor_device": "",
     "monitor_voice": False,
+    "clean_mic": False,
     "mic_gain_db": 0.0,
     "sound_gain_db": -6.0,
     "default_sounds_created": False,
@@ -22,6 +24,7 @@ DEFAULTS: dict = {
 class Config:
     def __init__(self, path: Path):
         self.path = path
+        self._lock = threading.Lock()  # the phone can change settings too
         self._data = dict(DEFAULTS)
         try:
             loaded = json.loads(path.read_text(encoding="utf-8"))
@@ -56,8 +59,9 @@ class Config:
     def save(self) -> None:
         """Write through a temporary file so a crash cannot leave half a config."""
         temp = self.path.with_suffix(".json.tmp")
-        try:
-            temp.write_text(json.dumps(self._data, indent=2), encoding="utf-8")
-            os.replace(temp, self.path)
-        except OSError as exc:
-            log.warning("Could not save %s: %s", self.path, exc)
+        with self._lock:
+            try:
+                temp.write_text(json.dumps(self._data, indent=2), encoding="utf-8")
+                os.replace(temp, self.path)
+            except OSError as exc:
+                log.warning("Could not save %s: %s", self.path, exc)

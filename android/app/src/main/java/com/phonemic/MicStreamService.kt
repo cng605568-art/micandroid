@@ -12,6 +12,7 @@ import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.NoiseSuppressor
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
@@ -39,6 +40,10 @@ class MicStreamService : Service(), ControlClient.Listener {
 
     @Volatile
     private var muted = false
+
+    /** Clean mic also uses the phone's own noise reduction, the one for calls. */
+    @Volatile
+    private var clean = false
 
     @Volatile
     private var audioLink: AudioLink? = null
@@ -139,6 +144,7 @@ class MicStreamService : Service(), ControlClient.Listener {
             is Command.Set -> {
                 // Mute takes effect here at once, even if the PC cannot be reached.
                 if (command.switch == Switch.MUTE) muted = command.on
+                if (command.switch == Switch.CLEAN) clean = command.on
                 StreamHub.state.update {
                     it.copy(on = if (command.on) it.on + command.switch else it.on - command.switch)
                 }
@@ -171,7 +177,10 @@ class MicStreamService : Service(), ControlClient.Listener {
     }
 
     override fun onState(state: RemoteState) {
-        if (state.current) muted = Switch.MUTE in state.on
+        if (state.current) {
+            muted = Switch.MUTE in state.on
+            clean = Switch.CLEAN in state.on
+        }
         StreamHub.state.update {
             it.copy(on = if (state.current) state.on else it.on, sounds = state.sounds)
         }
@@ -195,31 +204,41 @@ class MicStreamService : Service(), ControlClient.Listener {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val frame = ShortArray(Protocol.FRAME_SAMPLES)
         while (recording) {
-            val recorder = openRecorder()
+            val forCalls = clean
+            val recorder = openRecorder(forCalls)
             if (recorder == null) {
                 StreamHub.state.update { it.copy(problem = Problem.MICROPHONE) }
                 pause()
                 continue
             }
+            val suppressor = if (forCalls) suppressNoise(recorder) else null
             try {
                 recorder.startRecording()
                 StreamHub.state.update {
                     if (it.problem == Problem.MICROPHONE) it.copy(problem = null) else it
                 }
-                pump(recorder, frame)
+                pump(recorder, frame, forCalls)
             } catch (failure: IllegalStateException) {
                 Log.w(TAG, "Recording stopped", failure)
             } finally {
+                suppressor?.release()
                 recorder.release()
             }
-            if (recording) pause()
+            // Clean mic was switched: open the other source without a pause.
+            if (recording && clean == forCalls) pause()
         }
     }
 
-    private fun pump(recorder: AudioRecord, frame: ShortArray) {
+    private fun suppressNoise(recorder: AudioRecord): NoiseSuppressor? {
+        if (!NoiseSuppressor.isAvailable()) return null
+        return NoiseSuppressor.create(recorder.audioSessionId)?.also { it.enabled = true }
+    }
+
+    /** Streams until the service stops, recording fails, or Clean mic is switched. */
+    private fun pump(recorder: AudioRecord, frame: ShortArray, forCalls: Boolean) {
         var peak = 0
         var frames = 0
-        while (recording) {
+        while (recording && clean == forCalls) {
             val count = recorder.read(frame, 0, frame.size)
             if (count < 0) {
                 Log.w(TAG, "AudioRecord error $count")
@@ -239,7 +258,7 @@ class MicStreamService : Service(), ControlClient.Listener {
     }
 
     @SuppressLint("MissingPermission") // begin() fails first when it is missing.
-    private fun openRecorder(): AudioRecord? {
+    private fun openRecorder(forCalls: Boolean): AudioRecord? {
         val smallest = AudioRecord.getMinBufferSize(
             Protocol.SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
@@ -247,9 +266,11 @@ class MicStreamService : Service(), ControlClient.Listener {
         )
         if (smallest <= 0) return null
         val bytes = max(smallest, Protocol.FRAME_SAMPLES * 2 * 2)
-        // VOICE_RECOGNITION skips the phone's call processing, which adds delay.
+        // VOICE_COMMUNICATION uses every microphone on the phone to pick out the
+        // nearest voice. VOICE_RECOGNITION skips all that and has the least delay.
         val sources = intArrayOf(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            if (forCalls) MediaRecorder.AudioSource.VOICE_COMMUNICATION
+            else MediaRecorder.AudioSource.VOICE_RECOGNITION,
             MediaRecorder.AudioSource.MIC,
         )
         for (source in sources) {

@@ -23,7 +23,7 @@ MAGIC = b"PM"
 MAX_SAMPLES = 1920  # 40 ms, far above what the app sends
 MAX_PACKET = HEADER.size + MAX_SAMPLES * 2
 
-EFFECTS = ("xbox", "demon", "lag", "radio")
+EFFECTS = ("clean", "xbox", "demon", "lag", "radio")
 SWITCHES = EFFECTS + ("mute",)
 SLOTS = 6
 

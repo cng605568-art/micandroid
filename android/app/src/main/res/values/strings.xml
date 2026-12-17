@@ -29,6 +29,7 @@
     <string name="message_microphone_failed">The microphone would not start. Close other apps that use it.</string>
 
     <string name="effects">Voice effects</string>
+    <string name="clean">Clean mic: remove background noise</string>
     <string name="xbox">Xbox\n2009</string>
     <string name="demon">Demon</string>
     <string name="lag">Wi-Fi\nlag</string>

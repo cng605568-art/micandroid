@@ -170,6 +170,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("ClickableViewAccessibility") // Hold-to-talk needs press and release.
     private fun setUpPads() {
         val toggles = mapOf(
+            screen.clean to Switch.CLEAN,
             screen.xbox to Switch.XBOX,
             screen.demon to Switch.DEMON,
             screen.lag to Switch.LAG,
@@ -237,6 +238,7 @@ class MainActivity : AppCompatActivity() {
         screen.message.text = message(state)
         screen.allowBackground.isVisible = running && !ignoresBatterySaver()
 
+        light(screen.clean, Switch.CLEAN, R.color.cyan, state, connected)
         light(screen.xbox, Switch.XBOX, R.color.green, state, connected)
         light(screen.demon, Switch.DEMON, R.color.violet, state, connected)
         light(screen.lag, Switch.LAG, R.color.yellow, state, connected)

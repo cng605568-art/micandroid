@@ -56,6 +56,7 @@ def test_welcome_lists_sounds_and_switches(server):
     phone = connect(server)
     assert phone.welcome["type"] == "welcome"
     assert [s["name"] for s in phone.welcome["sounds"]][:3] == ["Air horn", "Bass boom", ""]
+    assert phone.welcome["switches"].keys() == {"clean", "xbox", "demon", "lag", "radio", "mute"}
     assert not any(phone.welcome["switches"].values())
     assert server.status.device == "Test phone"
 
@@ -67,6 +68,15 @@ def test_switches_sync_both_ways(server):
     assert "demon" in server.controller.mixer.active
     server.controller.set("lag", True)
     eventually(lambda: phone.state["switches"]["lag"])
+
+
+def test_clean_mic_is_remembered(server):
+    phone = connect(server)
+    phone.send(type="set", id=1, name="clean", on=True)
+    eventually(lambda: "clean" in server.controller.mixer.active)
+    old = server.controller
+    again = Controller(Config(old.config.path), Mixer(), old.board)
+    assert again.switches()["clean"] and "clean" in again.mixer.active
 
 
 def test_repeated_switch_is_still_acknowledged(server):
