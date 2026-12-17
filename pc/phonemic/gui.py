@@ -35,6 +35,7 @@ GREEN = "#8BCB3F"
 VIOLET = "#BE7BFF"
 YELLOW = "#FFC72C"
 ORANGE = "#FF8A33"
+CYAN = "#6FD3E3"
 RED = "#E5383B"
 
 EFFECT_PADS = (
@@ -226,7 +227,7 @@ class Window(ctk.CTk):
         health.grid_columnconfigure(1, weight=1)
         self.level_bar = self._bar(health, 0, "Mic level")
         self.buffer_bar = self._bar(health, 1, "Buffer")
-        self.health_note = self._label(panel, "", self.font_small, FADED)
+        self.health_note = self._label(panel, "", self.font_small, FADED, wraplength=320)
         self.health_note.grid(row=11, pady=(0, 12), **inset)
 
     def _bar(self, parent, row: int, name: str) -> ctk.CTkProgressBar:
@@ -301,7 +302,20 @@ class Window(ctk.CTk):
             border_width=2,
             border_color=RED,
         )
-        self.mute_pad.grid(row=2, column=0, columnspan=4, sticky="ew", pady=(8, 16))
+        self.mute_pad.grid(row=2, column=2, columnspan=2, sticky="ew", padx=(8, 0), pady=(8, 16))
+
+        clean = self._button(
+            side,
+            "Clean mic",
+            lambda: self.controller.toggle("clean"),
+            font=self.font_pad,
+            height=52,
+            corner_radius=8,
+            border_width=2,
+            border_color=CYAN,
+        )
+        clean.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 16))
+        self.effect_pads["clean"] = clean
 
         self._heading(
             side,
@@ -570,7 +584,7 @@ class Window(ctk.CTk):
 
     def _draw_pads(self) -> None:
         switches = self.controller.switches()
-        for name, _text, color in EFFECT_PADS:
+        for name, color in [("clean", CYAN)] + [(n, c) for n, _text, c in EFFECT_PADS]:
             self._show(
                 name,
                 switches[name],
@@ -585,7 +599,7 @@ class Window(ctk.CTk):
             "mute",
             muted,
             lambda on: self.mute_pad.configure(
-                text="Muted. Click to unmute" if on else "Mute everything",
+                text="Muted" if on else "Mute everything",
                 fg_color=RED if on else PAD,
                 hover_color="#C92F32" if on else PAD_HOVER,
                 text_color="#FFFFFF" if on else BONE,

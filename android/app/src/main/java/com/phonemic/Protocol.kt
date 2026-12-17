@@ -39,6 +39,7 @@ object Protocol {
 }
 
 enum class Switch(val key: String) {
+    CLEAN("clean"),
     XBOX("xbox"),
     DEMON("demon"),
     LAG("lag"),

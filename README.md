@@ -57,12 +57,22 @@ Press **Open sounds folder** on the PC and drop in `.wav` files. They appear on 
 
 | Control | What it does |
 | --- | --- |
+| Clean mic | Removes background noise and evens out your voice. Stays on until you switch it off |
 | Xbox 2009 | Distortion, 8 kHz, very few bits |
 | Demon | Two pitched-down copies of your voice, live |
 | Wi-Fi lag | Random dropouts and stutters |
 | Walkie-talkie | 300 to 3000 Hz radio while held, squelch when released |
 | Mute | Kill switch: silences the mic and the soundboard |
 | Sound buttons | Tap to play or restart, hold to stop everything |
+
+### Loud background?
+
+Turn on **Clean mic** on either app. The PC learns the noise and removes it, and the phone switches to its own noise reduction for calls. It adds about 20 ms of delay on the PC, plus whatever the phone's processing takes.
+
+- Fans, air conditioning, hum and hiss nearly disappear. Typing between words gets much quieter.
+- A TV or people talking are removed only while you are quiet, and only if they are clearly quieter than you.
+- Distance matters most. Hold or stand the phone 10 to 20 cm from your mouth, with its bottom edge towards you.
+- Use headphones, or the mic picks up your speakers.
 
 **Hear it yourself** on the PC plays the sounds in your headphones too. Other people hear the same thing either way.
 

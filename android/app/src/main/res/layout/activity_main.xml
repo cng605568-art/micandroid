@@ -134,6 +134,14 @@
                 android:layout_marginTop="12dp"
                 android:text="@string/effects" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/clean"
+                style="@style/Pad.Wide"
+                android:layout_marginTop="8dp"
+                android:text="@string/clean"
+                app:strokeColor="@color/cyan"
+                app:strokeWidth="2dp" />
+
             <LinearLayout style="@style/TileRow">
 
                 <com.google.android.material.button.MaterialButton

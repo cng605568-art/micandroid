@@ -152,6 +152,64 @@ def test_radio_passes_only_the_voice_band():
     assert gain(100) < -30 and gain(9000) < -30
 
 
+def _clean(x: np.ndarray, size: int = 480) -> np.ndarray:
+    effect = dsp.CleanMic()
+    return np.concatenate([effect.run(b, True) for b in blocks(x, size)])
+
+
+def _level(x: np.ndarray) -> float:
+    return 20 * np.log10(np.std(x) + 1e-9)
+
+
+def _voice_with_pauses() -> np.ndarray:
+    """Four rounds of 2.3 s of voice and 1 s of silence, at an ordinary mic level."""
+    one = np.concatenate((synth.test_voice() * 0.4, np.zeros(SR, np.float32)))
+    return np.tile(one, 4).astype(np.float32)
+
+
+LAST_PAUSE = slice(-int(0.5 * SR), None)
+
+
+def _last_voice(x: np.ndarray) -> np.ndarray:
+    return x[-int(3.2 * SR) : -int(1.1 * SR)]
+
+
+def test_clean_mic_removes_steady_noise_and_keeps_the_voice():
+    noise = np.random.default_rng(2).standard_normal(len(_voice_with_pauses())) * 0.02
+    noisy = (_voice_with_pauses() + noise).astype(np.float32)
+    clean = _clean(noisy)
+    before = _level(_last_voice(noisy)) - _level(noisy[LAST_PAUSE])
+    after = _level(_last_voice(clean)) - _level(clean[LAST_PAUSE])
+    assert after > before + 25
+    assert _level(_last_voice(clean)) > _level(_last_voice(noisy)) - 3
+
+
+def test_clean_mic_turns_down_typing_between_words():
+    voice = _voice_with_pauses()
+    random = np.random.default_rng(3)
+    noisy = voice.copy()
+    for at in range(0, len(voice) - 700, 7300):
+        noisy[at : at + 700] += (
+            random.standard_normal(700) * np.exp(-np.arange(700) / 150) * 0.2
+        ).astype(np.float32)
+    assert _level(_clean(noisy)[LAST_PAUSE]) < _level(noisy[LAST_PAUSE]) - 10
+
+
+def test_clean_mic_lifts_a_quiet_voice():
+    quiet = _voice_with_pauses() * np.float32(0.1)
+    assert _level(_last_voice(_clean(quiet))) > _level(_last_voice(quiet)) + 8
+
+
+def test_clean_mic_does_not_depend_on_block_size():
+    voice = _voice_with_pauses()[: SR * 2]
+    settled = slice(960, None)  # the first block fades in
+    assert np.allclose(_clean(voice, 480)[settled], _clean(voice, 960)[settled], atol=1e-6)
+    odd = _clean(voice, 333)
+    assert np.isfinite(odd).all() and _level(odd) == pytest.approx(
+        _level(_clean(voice)), abs=1.5
+    )
+
+
 def test_lag_drops_and_repeats_audio():
     lag = dsp.WifiLag(seed=1)
     x = sine(300, 10)

@@ -24,6 +24,8 @@ class Controller:
         self.mixer = mixer
         self.board = board
         self._switches = dict.fromkeys(SWITCHES, False)
+        self._switches["clean"] = config["clean_mic"]
+        mixer.active = self._active()
         self._lock = threading.RLock()
         self._listeners: list[Callable[[], None]] = []
         self._stop = threading.Event()
@@ -61,6 +63,9 @@ class Controller:
         with self._lock:
             return dict(self._switches)
 
+    def _active(self) -> frozenset[str]:
+        return frozenset(effect for effect in EFFECTS if self._switches[effect])
+
     def set(self, name: str, on: bool) -> None:
         if name not in SWITCHES:
             log.warning("Unknown switch %r", name)
@@ -70,11 +75,13 @@ class Controller:
             if was == on:
                 return
             self._switches[name] = on
-            self.mixer.active = frozenset(e for e in EFFECTS if self._switches[e])
+            self.mixer.active = self._active()
             self.mixer.muted = self._switches["mute"]
             muted = self._switches["mute"]
         if name == "radio" and not on and not muted:
             self.mixer.play_squelch()
+        if name == "clean":
+            self.config.set("clean_mic", on)  # a setting, unlike the troll effects
         if name == "mute" and on:
             self.mixer.stop_sounds()
         self._notify()
