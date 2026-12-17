@@ -36,20 +36,6 @@ def _set_up_logging() -> None:
     )
 
 
-def _sharp_on_windows() -> None:
-    """Finer timers and quick thread switching keep the 10 ms audio blocks on time."""
-    sys.setswitchinterval(0.001)
-    if sys.platform == "win32":
-        import ctypes
-
-        ctypes.windll.winmm.timeBeginPeriod(1)
-        # A game may use the whole CPU. Audio needs little, but needs it on time.
-        high_priority = 0x80
-        kernel = ctypes.windll.kernel32
-        kernel.GetCurrentProcess.restype = ctypes.c_void_p
-        kernel.SetPriorityClass(ctypes.c_void_p(kernel.GetCurrentProcess()), high_priority)
-
-
 def build(**ports):
     import customtkinter as ctk
 
@@ -126,8 +112,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="PhoneMicPC")
     parser.add_argument("--selftest", metavar="REPORT", type=Path)
     options = parser.parse_args()
+
+    from phonemic import realtime
+
     _set_up_logging()
-    _sharp_on_windows()
+    sys.setswitchinterval(0.001)  # hand over between threads quickly
+    realtime.prepare()
     if options.selftest:
         return selftest(options.selftest)
     build().mainloop()

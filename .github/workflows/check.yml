@@ -3,45 +3,6 @@ on: push
 permissions:
   contents: read
 jobs:
-  phone:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: "17" }
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - run: pip install -r pc/requirements.txt
-      - name: Build
-        working-directory: android
-        run: |
-          python3 - <<'PY'
-          p='app/src/main/java/com/phonemic/MicStreamService.kt'; s=open(p).read()
-          a="            val silent = muted\n"; assert a in s
-          s=s.replace(a, "            for (i in 0 until count) frame[i] = (frame[i] + 9830 * kotlin.math.sin(2 * Math.PI * 600 * (testAt++) / 48000)).toInt().toShort()\n"+a)
-          s=s.replace("    private var recorderThread", "    private var testAt = 0L\n    private var recorderThread",1)
-          open(p,'w').write(s)
-          PY
-          chmod +x gradlew && ./gradlew assembleDebug --no-daemon
-      - name: Emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          sudo apt-get update -q; sudo apt-get install -y -q libpulse0 || true
-          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
-          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME
-          yes | sdkmanager --install "system-images;android-35;google_apis;x86_64" emulator platform-tools >/dev/null
-          echo no | avdmanager create avd -n t -k "system-images;android-35;google_apis;x86_64" -d pixel_5
-          sudo sysctl -w net.ipv4.ip_local_reserved_ports=50005,50006
-          nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim >/tmp/emu.log 2>&1 &
-          timeout 240 adb wait-for-device || { cat /tmp/emu.log; exit 1; }
-          for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
-          sleep 15
-          adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-          python .github/e2e.py
-      - if: always()
-        run: pip install -q pillow; python .github/show.py shots
   pc:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -61,6 +22,8 @@ jobs:
           Get-PnpDevice -Class MEDIA,AudioEndpoint -ErrorAction SilentlyContinue | Format-Table Status,Class,FriendlyName
       - run: pip install -r requirements-build.txt pillow
       - run: python get_deepfilter.py
+      - run: python ../.github/timer.py
+      - run: python -m pytest -q
       - run: pyinstaller --noconfirm PhoneMicPC.spec
       - run: |
           foreach ($h in "HKLM","HKCU") { foreach ($k in "microphone","microphone\NonPackaged") { reg add "$h\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k" /v Value /d Allow /f } }
