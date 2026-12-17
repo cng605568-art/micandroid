@@ -15,6 +15,7 @@ DEFAULTS: dict = {
     "monitor_device": "",
     "monitor_voice": False,
     "clean_mic": False,
+    "close_only": False,
     "mic_gain_db": 0.0,
     "sound_gain_db": -6.0,
     "default_sounds_created": False,

@@ -61,7 +61,7 @@ SETTINGS = {
     "Min processing threshold (dB)": -15.0,  # keeps words that are nearly buried in noise
     "Max ERB processing threshold (dB)": 30.0,
     "Max DF processing threshold (dB)": 20.0,
-    "Min Processing Buffer (frames)": 0.0,
+    "Min Processing Buffer (frames)": 1.0,  # never give up the one block it has in hand
     "Post Filter Beta": 0.0,
 }
 
@@ -123,14 +123,14 @@ class DeepFilter:
 
     `process` gives None when there is no result in time, and the caller falls
     back to something simpler. When the PC was too busy, the plugin is replaced
-    by a fresh copy after a short rest, because a late plugin stays late.
+    by a fresh copy after a rest, because a plugin that was late stays late.
     """
 
     PATIENCE = 0.004  # seconds the audio thread may wait; a block lasts 0.010
     MAX_WAITING = 5  # blocks; beyond that the thread is stuck, so stop feeding it
     MAX_MISSES = 100  # in a row: one second without an answer
-    MAX_EXTRA_DELAY = 2  # blocks of delay to accept before starting fresh
-    MAX_RESTARTS = 40  # each one leaves a tiny idle thread behind
+    MAX_EXTRA_DELAY = 1  # blocks of delay to accept before starting fresh
+    MAX_RESTARTS = 60  # each one leaves a tiny idle thread behind
 
     def __init__(self, path: Path | None = None, make=Plugin, rest: float = 1.0):
         self._path = path or library_path()
@@ -169,8 +169,6 @@ class DeepFilter:
                 self._link = link = _Link()
                 self.state = "ready"
                 lasted = self._serve(plugin, link)
-                if self._link is not link:
-                    return  # `process` gave up on it
                 self._link = None
                 self.state = "resting"
                 self.restarts += 1
@@ -187,22 +185,16 @@ class DeepFilter:
     def _serve(self, plugin, link: _Link) -> float:
         """Answer blocks until the plugin is too late. Returns how long that took."""
         began = time.perf_counter()
-        extra_delay = calm = 0
+        extra_delay = 0
         while True:
             block = link.inbox.get()
             at = time.perf_counter()
             link.outbox.put(plugin.run(block))
             now = time.perf_counter()
-            # The plugin adds a block of delay whenever it was late, and takes
-            # one away after ten quiet seconds. Keep the same count here.
-            if now - at >= HOP / SAMPLE_RATE:
-                extra_delay, calm = extra_delay + 1, 0
-                if extra_delay > self.MAX_EXTRA_DELAY:
-                    return now - began
-            else:
-                calm += 1
-                if calm > 1000 and extra_delay:
-                    extra_delay, calm = extra_delay - 1, 0
+            # The plugin adds a block of delay whenever it was late.
+            extra_delay += now - at >= HOP / SAMPLE_RATE
+            if extra_delay > self.MAX_EXTRA_DELAY or self._link is not link:
+                return now - began
 
     def process(self, block: np.ndarray) -> np.ndarray | None:
         """Clean one block of 480 samples. Called by the audio thread."""
@@ -220,7 +212,8 @@ class DeepFilter:
             except queue.Empty:
                 link.misses += 1
                 if link.misses >= self.MAX_MISSES:
-                    self._fail("it stopped answering")
+                    self._link = None  # the worker notices and starts afresh
+                    self.state = "resting"
                 return None
             link.waiting -= 1
         link.misses = 0

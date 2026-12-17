@@ -67,13 +67,13 @@ Press **Open sounds folder** on the PC and drop in `.wav` files. They appear on 
 
 ### Loud background?
 
-Turn on **Clean mic** on either app. The PC removes the noise with [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), an AI trained to tell voices from noise, and the phone switches to its own noise reduction for calls. It adds about 20 ms of delay on the PC, plus whatever the phone's processing takes.
+Turn on **Clean mic** on either app. The PC removes the noise with [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), an AI trained to tell voices from noise, and keeps your voice at an even loudness. It adds about 20 ms of delay.
 
 - Fans, air conditioning, typing, rattling and clicks nearly disappear, also while you talk.
-- A TV or people talking are removed between your words if they are clearly quieter than you. They are voices too, so some of it stays while you talk.
+- You can move away from the phone. The volume follows you, up to about two metres in an ordinary room. Closer still sounds better: a far voice picks up the echo of the room.
+- A TV or other people are voices too. If they come through, tick **Clean mic: only hear me close up** on the PC and keep the phone within about 30 cm.
 - The button on the PC says **Clean mic with DeepFilterNet** while the AI is working. If the PC is too busy, a simpler built-in method takes over until it catches up.
 - It uses about 200 MB of memory, only once Clean mic has been switched on.
-- Distance matters most. Hold or stand the phone 10 to 20 cm from your mouth, with its bottom edge towards you.
 - Use headphones, or the mic picks up your speakers.
 
 **Hear it yourself** on the PC plays the sounds in your headphones too. Other people hear the same thing either way.

@@ -179,7 +179,7 @@ class Window(ctk.CTk):
         panel = ctk.CTkFrame(self, fg_color=PANEL, corner_radius=10)
         panel.grid(row=1, column=0, sticky="nsew", padx=(24, 8), pady=(0, 24))
         panel.grid_columnconfigure(0, weight=1)
-        panel.grid_rowconfigure(12, weight=1)  # spare height goes below the controls
+        panel.grid_rowconfigure(13, weight=1)  # spare height goes below the controls
         inset = dict(padx=18, sticky="ew")
 
         self._label(panel, "Send audio to", self.font_head).grid(row=0, pady=(14, 4), **inset)
@@ -199,9 +199,36 @@ class Window(ctk.CTk):
         self._label(panel, "Hear it yourself", self.font_head).grid(row=3, pady=(10, 4), **inset)
         self.monitor_menu = self._menu(panel, self._pick_monitor)
         self.monitor_menu.grid(row=4, **inset)
-        self.voice_check = ctk.CTkCheckBox(
-            panel,
-            text="Include my voice",
+        self.voice_check = self._check(panel, "Include my voice", self._toggle_monitor_voice)
+        self.voice_check.grid(row=5, pady=(8, 0), **inset)
+        if self.config_file["monitor_voice"]:
+            self.voice_check.select()
+        self.mixer.monitor_voice = self.config_file["monitor_voice"]
+
+        self._slider(panel, 6, "Mic volume", "mic_gain_db", -12, 24)
+        self._slider(panel, 8, "Sound volume", "sound_gain_db", -30, 6)
+
+        self.close_check = self._check(
+            panel, "Clean mic: only hear me close up", self._toggle_close_only
+        )
+        self.close_check.grid(row=10, pady=(12, 0), **inset)
+        if self.config_file["close_only"]:
+            self.close_check.select()
+        self.mixer.set_close_only(self.config_file["close_only"])
+
+        health = ctk.CTkFrame(panel, fg_color="transparent")
+        health.grid(row=11, pady=(14, 0), **inset)
+        health.grid_columnconfigure(1, weight=1)
+        self.level_bar = self._bar(health, 0, "Mic level")
+        self.buffer_bar = self._bar(health, 1, "Buffer")
+        self.health_note = self._label(panel, "", self.font_small, FADED, wraplength=320)
+        self.health_note.grid(row=12, pady=(0, 12), **inset)
+
+    def _check(self, parent, text: str, command) -> ctk.CTkCheckBox:
+        return ctk.CTkCheckBox(
+            parent,
+            text=text,
+            command=command,
             font=self.font_body,
             text_color=BONE,
             fg_color=GREEN,
@@ -212,23 +239,7 @@ class Window(ctk.CTk):
             corner_radius=4,
             checkbox_width=20,
             checkbox_height=20,
-            command=self._toggle_monitor_voice,
         )
-        self.voice_check.grid(row=5, pady=(8, 0), **inset)
-        if self.config_file["monitor_voice"]:
-            self.voice_check.select()
-        self.mixer.monitor_voice = self.config_file["monitor_voice"]
-
-        self._slider(panel, 6, "Mic volume", "mic_gain_db", -12, 24)
-        self._slider(panel, 8, "Sound volume", "sound_gain_db", -30, 6)
-
-        health = ctk.CTkFrame(panel, fg_color="transparent")
-        health.grid(row=10, pady=(14, 0), **inset)
-        health.grid_columnconfigure(1, weight=1)
-        self.level_bar = self._bar(health, 0, "Mic level")
-        self.buffer_bar = self._bar(health, 1, "Buffer")
-        self.health_note = self._label(panel, "", self.font_small, FADED, wraplength=320)
-        self.health_note.grid(row=11, pady=(0, 12), **inset)
 
     def _bar(self, parent, row: int, name: str) -> ctk.CTkProgressBar:
         self._label(parent, name, self.font_body, FADED, width=74).grid(row=row, column=0)
@@ -440,6 +451,11 @@ class Window(ctk.CTk):
         on = bool(self.voice_check.get())
         self.mixer.monitor_voice = on
         self.config_file.set("monitor_voice", on)
+
+    def _toggle_close_only(self) -> None:
+        on = bool(self.close_check.get())
+        self.mixer.set_close_only(on)
+        self.config_file.set("close_only", on)
 
     # -- actions --------------------------------------------------------------------
 

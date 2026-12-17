@@ -7,6 +7,8 @@ toggling never clicks.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 from scipy.signal import butter, sosfilt
 from scipy.special import exp1
@@ -66,6 +68,25 @@ def _peaking(frequency: float, gain_db: float, q: float) -> list[float]:
     return [b0 / a0, b1 / a0, b2 / a0, 1.0, a1 / a0, a2 / a0]
 
 
+@dataclass(frozen=True)
+class Reach:
+    """How far away a voice may be before Clean mic takes it for background."""
+
+    below_voice_db: float  # quieter than your usual level by this much: not you
+    keep_open_db: float  # once open, the gate tolerates this much less
+    up_db: float  # how fast your usual level follows louder speech, per 10 ms
+    down_db: float  # ... and quieter speech
+    idle_db: float  # ... and how fast it sinks while nobody speaks
+    target_db: float  # where your usual level should end up
+    max_boost_db: float
+
+
+# Hears you from across the room. The level follows you within a second or so.
+WHOLE_ROOM = Reach(18.0, 9.0, 0.3, 0.12, 0.003, -18.0, 38.0)
+# Ignores everybody who is clearly quieter than you, so stay near the phone.
+CLOSE_ONLY = Reach(10.0, 9.0, 0.06, 0.0075, 0.0005, -15.0, 20.0)
+
+
 class CleanMic(Effect):
     """Removes background noise, then levels and brightens the voice.
 
@@ -86,17 +107,17 @@ class CleanMic(Effect):
     BAND_FLOOR = 10 ** (-26 / 20)  # quietest a single band can get
     GATE_FLOOR = 10 ** (-30 / 20)  # on top of that, when nobody speaks
     HELPED_GATE_FLOOR = 10 ** (-18 / 20)  # gentler, as little noise is left
-    BELOW_VOICE_DB = 10.0  # quieter than your usual level by this much: not you
-    KEEP_OPEN_DB = 9.0  # once open, the gate tolerates this much less
+    FAINTEST_VOICE_DB = -64.0  # about what is left of a voice three metres away
+    PATIENCE = 50  # frames without you before a quieter voice may be you
+    AWAY_DB = 0.5  # how fast to open up for it, per frame
     NO_PITCH_LIMIT = 0.25  # gate opening for sounds without a voice pitch
     PITCH_MEMORY = (22, 34)  # frames after a pitch when that limit starts and is full
-    TARGET_DB = -16.0
-    MAX_BOOST_DB = 20.0
     WARM_UP = 20  # good blocks in a row before the helper takes over
 
     def __init__(self, helper=None) -> None:
         super().__init__()
         self._helper = helper
+        self.reach = WHOLE_ROOM
         frequencies = np.fft.rfftfreq(self.SIZE, 1 / SAMPLE_RATE)
         # Hann split over analysis and synthesis; at a third of overlap it sums to 1.5.
         hann = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(self.SIZE) / self.SIZE)
@@ -137,6 +158,7 @@ class CleanMic(Effect):
         self._gate = 0.0
         self._hold = 0
         self._since_pitch = self.PITCH_MEMORY[1]
+        self._since_you = 0
         self._voice_db = -38.0
         self._heard = 0
         self._boost_db = 0.0
@@ -216,14 +238,22 @@ class CleanMic(Effect):
         self, power: np.ndarray, level_db: float, clear: float, pitch_only: bool
     ) -> None:
         """How far to open for this window: 1 for your voice, 0 for background."""
-        margin = self.BELOW_VOICE_DB + (self.KEEP_OPEN_DB if self._gate > 0.5 else 0.0)
+        reach = self.reach
+        margin = reach.below_voice_db + (reach.keep_open_db if self._gate > 0.5 else 0.0)
         near = float(np.clip((level_db - self._voice_db + margin) / 6.0 + 1.0, 0.0, 1.0))
         wanted = min(clear, near)
-        # Faint leftovers of a click can look regular too, hence the first check.
-        if wanted > 0.2 and self._has_pitch(power):
+        # Faint leftovers of a click can look regular too, hence the first checks.
+        self._since_you = min(self._since_you + 1, 1000)
+        audible = clear > 0.2 and level_db > self.FAINTEST_VOICE_DB
+        if audible and wanted > 0.2 and self._has_pitch(power):
             self._since_pitch = 0
+            self._since_you = 0
             self._follow_voice(level_db)
-        self._voice_db = max(-60.0, self._voice_db - 0.003)  # 0.3 dB a second
+        elif audible and reach is WHOLE_ROOM and self._since_you > self.PATIENCE:
+            # Only a quieter voice for a while: you moved away, so open up for it.
+            if self._has_pitch(power):
+                self._voice_db -= self.AWAY_DB
+        self._voice_db = max(-66.0, self._voice_db - reach.idle_db)
 
         if wanted > 0.5:
             self._hold = 12
@@ -239,25 +269,31 @@ class CleanMic(Effect):
 
         speed = 0.7 if wanted > self._gate else 0.2
         self._gate += speed * (wanted - self._gate)
-        if self._gate > 0.6 and level_db > self._voice_db - 12.0:
+        if self._gate > 0.6:
             self._level_voice(level_db)
 
     def _follow_voice(self, level_db: float) -> None:
         """Learn how loud you usually are. Quick at first, then in small steps, so
         one shout does not make your normal voice count as background."""
         self._heard += 1
-        step = 0.5 if self._heard < 150 else 0.06
+        new = self._heard < 150
         if level_db > self._voice_db:
-            self._voice_db += step
+            self._voice_db += 0.5 if new else self.reach.up_db
         elif self._gate > 0.5:
-            self._voice_db -= step / 8
+            self._voice_db -= 0.0625 if new else self.reach.down_db
+            if self.reach is WHOLE_ROOM:  # far quieter than usual: catch up
+                self._voice_db -= 0.06 * max(0.0, self._voice_db - level_db - 19.0)
 
     def _level_voice(self, level_db: float) -> None:
-        """Slow boost to a steady loudness plus a quicker squeeze of loud words."""
-        wish = np.clip(self.TARGET_DB - level_db, -6.0, self.MAX_BOOST_DB)
-        self._boost_db += (0.05 if wish < self._boost_db else 0.012) * (wish - self._boost_db)
-        over = level_db + self._boost_db - (self.TARGET_DB + 2.0)
-        squeeze = -max(0.0, over) * 0.65
+        """Boost to a steady loudness, plus a quicker squeeze of loud words.
+
+        The boost goes by your usual level and not by the current sound, so it
+        can follow quickly without pumping up every soft syllable.
+        """
+        target = self.reach.target_db
+        wish = np.clip(target - self._voice_db, -10.0, self.reach.max_boost_db)
+        self._boost_db += 0.08 * (wish - self._boost_db)
+        squeeze = -0.65 * max(0.0, level_db + self._boost_db - target - 2.0)
         self._squeeze_db += (0.5 if squeeze < self._squeeze_db else 0.1) * (
             squeeze - self._squeeze_db
         )
@@ -296,7 +332,7 @@ class CleanMic(Effect):
             # The window reacts late to a first word, the newest 10 ms do not.
             newest_db = 20 * np.log10(float(np.sqrt(np.mean(out**2))) + 1e-6)
             level_db = max(self._loudness_db(power), newest_db)
-            clear = float(np.clip((level_db + 66.0) / 6.0, 0.0, 1.0))
+            clear = float(np.clip((level_db + 78.0) / 6.0, 0.0, 1.0))
             self._open_gate(power, level_db, clear, pitch_only=False)
         return out
 
