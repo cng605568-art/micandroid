@@ -10,6 +10,7 @@ import argparse
 import logging
 import logging.handlers
 import sys
+import time
 import traceback
 from pathlib import Path
 
@@ -42,6 +43,11 @@ def _sharp_on_windows() -> None:
         import ctypes
 
         ctypes.windll.winmm.timeBeginPeriod(1)
+        # A game may use the whole CPU. Audio needs little, but needs it on time.
+        high_priority = 0x80
+        kernel = ctypes.windll.kernel32
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.SetPriorityClass(ctypes.c_void_p(kernel.GetCurrentProcess()), high_priority)
 
 
 def build(**ports):
@@ -49,6 +55,7 @@ def build(**ports):
 
     from phonemic.config import Config
     from phonemic.controller import Controller
+    from phonemic.deepfilter import DeepFilter
     from phonemic.engine import AudioOutput, Mixer
     from phonemic.gui import Window
     from phonemic.paths import base_dir
@@ -58,11 +65,28 @@ def build(**ports):
     ctk.set_appearance_mode("dark")
     folder = base_dir()
     config = Config(folder / "config.json")
-    controller = Controller(config, Mixer(), Soundboard(folder / "sounds"))
+    mixer = Mixer(DeepFilter())
+    controller = Controller(config, mixer, Soundboard(folder / "sounds"))
     controller.start()
     server = PhoneServer(controller, **ports)
     server.start()
     return Window(config, controller, AudioOutput(controller.mixer), server)
+
+
+def _check_deep_filter(mixer) -> str:
+    """Make sure the bundled DeepFilterNet loads and takes over the cleaning."""
+    remover = mixer.noise_remover
+    if remover.state == "missing":
+        if getattr(sys, "frozen", False):
+            raise RuntimeError("DeepFilterNet is missing from this build")
+        return "without DeepFilterNet"
+    deadline = time.monotonic() + 60
+    while not mixer.deep_filter_on:
+        if remover.state == "failed" or time.monotonic() > deadline:
+            raise RuntimeError(f"DeepFilterNet did not take over: {remover.state}")
+        mixer.render(480)
+        time.sleep(0.005)
+    return "with DeepFilterNet"
 
 
 def selftest(report: Path) -> int:
@@ -88,9 +112,10 @@ def selftest(report: Path) -> int:
         loudest = max(float(np.max(np.abs(window.mixer.render(480)[0]))) for _ in range(100))
         if not 0.05 < loudest <= 1.0:
             raise RuntimeError(f"unexpected output level {loudest}")
+        helped = _check_deep_filter(window.mixer)
         window.after(2500, window.shutdown)
         window.mainloop()
-        report.write_text(f"ok, peak {loudest:.2f}\n", encoding="utf-8")
+        report.write_text(f"ok, peak {loudest:.2f}, {helped}\n", encoding="utf-8")
         return 0
     except Exception:
         report.write_text(traceback.format_exc(), encoding="utf-8")

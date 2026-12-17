@@ -73,7 +73,8 @@ def test_switches_sync_both_ways(server):
 def test_clean_mic_is_remembered(server):
     phone = connect(server)
     phone.send(type="set", id=1, name="clean", on=True)
-    eventually(lambda: "clean" in server.controller.mixer.active)
+    # The phone is told only after the setting is on disk.
+    eventually(lambda: phone.state.get("ack") == 1 and phone.state["switches"]["clean"])
     old = server.controller
     again = Controller(Config(old.config.path), Mixer(), old.board)
     assert again.switches()["clean"] and "clean" in again.mixer.active
