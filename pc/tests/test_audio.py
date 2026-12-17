@@ -200,6 +200,29 @@ def test_clean_mic_lifts_a_quiet_voice():
     assert _level(_last_voice(_clean(quiet))) > _level(_last_voice(quiet)) + 8
 
 
+@pytest.mark.parametrize("before", [1.0, 4.0])
+def test_clean_mic_still_hears_you_after_stepping_back(before):
+    """From 10 cm to about a metre, the second time straight after shouting."""
+    round_ = _voice_with_pauses()[: int(3.35 * SR)]
+    near, far = round_ * np.float32(before), round_ * np.float32(0.08)
+    out = _clean(np.clip(np.concatenate((near, near, far, far)), -1, 1))
+    heard_near, heard_far = _level(out[: int(2 * SR)]), _level(out[-int(3.2 * SR) : -int(1.1 * SR)])
+    assert heard_far > -26
+    assert heard_far > heard_near - 6
+
+
+def test_close_only_ignores_the_quieter_voice():
+    round_ = _voice_with_pauses()[: int(3.35 * SR)]
+    signal = np.concatenate((round_, round_, round_ * np.float32(0.08)))
+    levels = {}
+    for reach in (dsp.WHOLE_ROOM, dsp.CLOSE_ONLY):
+        effect = dsp.CleanMic()
+        effect.reach = reach
+        out = np.concatenate([effect.run(b, True) for b in blocks(signal)])
+        levels[reach] = _level(out[-int(3.2 * SR) : -int(1.1 * SR)])
+    assert levels[dsp.CLOSE_ONLY] < levels[dsp.WHOLE_ROOM] - 20
+
+
 def test_clean_mic_does_not_depend_on_block_size():
     voice = _voice_with_pauses()[: SR * 2]
     settled = slice(960, None)  # the first block fades in

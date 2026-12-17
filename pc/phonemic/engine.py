@@ -11,7 +11,7 @@ import numpy as np
 
 from . import synth
 from .deepfilter import DeepFilter
-from .dsp import VoiceChain, db_to_gain, soft_limit
+from .dsp import CLOSE_ONLY, WHOLE_ROOM, VoiceChain, db_to_gain, soft_limit
 from .jitter import JitterBuffer
 from .protocol import FRAME_SAMPLES, SAMPLE_RATE
 
@@ -70,6 +70,10 @@ class Mixer:
         if "clean" in effects and self.noise_remover is not None:
             self.noise_remover.start()  # loads once, the first time it is needed
         self.active = effects
+
+    def set_close_only(self, on: bool) -> None:
+        """Whether Clean mic ignores everyone who is not right at the phone."""
+        self._chain.clean.reach = CLOSE_ONLY if on else WHOLE_ROOM
 
     @property
     def deep_filter_on(self) -> bool:

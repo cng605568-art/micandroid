@@ -107,20 +107,23 @@ def test_answers_never_fall_behind(library):
         time.sleep(0.01)
 
 
-def test_a_hanging_plugin_is_given_up(library):
+def test_a_hanging_plugin_is_set_aside_until_it_answers(library):
     forever = threading.Event()
 
     def hang(plugin):
         if plugin.runs > 10:
             forever.wait()
 
-    helper = DeepFilter(library, make=lambda p: Halver(p, hang))
+    helper = DeepFilter(library, make=lambda p: Halver(p, hang), rest=0.01)
     helper.start()
     wait_for(helper, "ready")
     for _ in range(helper.MAX_MISSES + 20):
         helper.process(BLOCK)
-    assert helper.state == "failed"
+    assert helper.state == "resting"
+    assert helper.process(BLOCK) is None
     forever.set()
+    wait_for(helper, "ready")
+    assert any(helper.process(BLOCK) is not None for _ in range(50))
 
 
 class Switchable:
