@@ -570,6 +570,12 @@ class Window(ctk.CTk):
                     text += f", {self.output.latency_ms:.0f} ms output"
             self._show("health", text, lambda t: self.health_note.configure(text=t))
 
+        self._show(
+            "clean_name",
+            "Clean mic with DeepFilterNet" if self.mixer.deep_filter_on else "Clean mic",
+            lambda t: self.effect_pads["clean"].configure(text=t),
+        )
+
         playing = self.mixer.playing
         for slot, pad in self.sound_pads.items():
             self._show(

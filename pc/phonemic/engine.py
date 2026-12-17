@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import synth
+from .deepfilter import DeepFilter
 from .dsp import VoiceChain, db_to_gain, soft_limit
 from .jitter import JitterBuffer
 from .protocol import FRAME_SAMPLES, SAMPLE_RATE
@@ -45,7 +46,7 @@ class Mixer:
     thread; the lock is only ever held for a few list operations.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, noise_remover: DeepFilter | None = None) -> None:
         self.mic = JitterBuffer(target_ms=30, max_ms=75)
         self.active: frozenset[str] = frozenset()
         self.muted = False
@@ -54,7 +55,8 @@ class Mixer:
         self.monitor_voice = False
         self.mic_level = 0.0
         self.output_level = 0.0
-        self._chain = VoiceChain()
+        self.noise_remover = noise_remover
+        self._chain = VoiceChain(noise_remover)
         self._squelch = synth.squelch()
         self._test_voice: np.ndarray | None = None
         self._test_at: int | None = None
@@ -63,6 +65,16 @@ class Mixer:
         self._mute_gain = 1.0
 
     # -- controls --------------------------------------------------------------
+
+    def set_active(self, effects: frozenset[str]) -> None:
+        if "clean" in effects and self.noise_remover is not None:
+            self.noise_remover.start()  # loads once, the first time it is needed
+        self.active = effects
+
+    @property
+    def deep_filter_on(self) -> bool:
+        """True while DeepFilterNet is cleaning the microphone."""
+        return "clean" in self.active and self._chain.clean.helped
 
     def play(self, key, samples: np.ndarray) -> None:
         voice = Voice(key, samples, 1.0)

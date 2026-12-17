@@ -67,10 +67,12 @@ Press **Open sounds folder** on the PC and drop in `.wav` files. They appear on 
 
 ### Loud background?
 
-Turn on **Clean mic** on either app. The PC learns the noise and removes it, and the phone switches to its own noise reduction for calls. It adds about 20 ms of delay on the PC, plus whatever the phone's processing takes.
+Turn on **Clean mic** on either app. The PC removes the noise with [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), an AI trained to tell voices from noise, and the phone switches to its own noise reduction for calls. It adds about 20 ms of delay on the PC, plus whatever the phone's processing takes.
 
-- Fans, air conditioning, hum and hiss nearly disappear. Typing between words gets much quieter.
-- A TV or people talking are removed only while you are quiet, and only if they are clearly quieter than you.
+- Fans, air conditioning, typing, rattling and clicks nearly disappear, also while you talk.
+- A TV or people talking are removed between your words if they are clearly quieter than you. They are voices too, so some of it stays while you talk.
+- The button on the PC says **Clean mic with DeepFilterNet** while the AI is working. If the PC is too busy, a simpler built-in method takes over until it catches up.
+- It uses about 200 MB of memory, only once Clean mic has been switched on.
 - Distance matters most. Hold or stand the phone 10 to 20 cm from your mouth, with its bottom edge towards you.
 - Use headphones, or the mic picks up your speakers.
 
@@ -112,10 +114,13 @@ cd android && ./gradlew assembleDebug
 
 cd pc
 pip install -r requirements-build.txt
+python get_deepfilter.py                # the AI noise remover, 50 MB
 python main.py                          # run from source
 python -m pytest                        # tests
 python tests/fake_phone.py 127.0.0.1    # pretend to be a phone
 pyinstaller PhoneMicPC.spec             # dist/PhoneMicPC.exe
 ```
+
+DeepFilterNet is by Hendrik Schröter, used under the MIT licence (`pc/licenses/`). `get_deepfilter.py` downloads version 0.5.6 from its GitHub release and checks it against a fixed SHA-256.
 
 `android/app/debug.keystore` is the ordinary public Android debug key (password `android`). It is in the repo so that each new APK installs over the last one.

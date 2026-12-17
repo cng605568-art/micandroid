@@ -62,6 +62,9 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements-build.txt
 
+      - name: Get DeepFilterNet
+        run: python get_deepfilter.py
+
       - name: Run the tests
         run: python -m pytest -q
 

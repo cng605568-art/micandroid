@@ -17,8 +17,11 @@ from .protocol import SAMPLE_RATE
 class Filter:
     """A Butterworth filter that remembers its state from block to block."""
 
-    def __init__(self, order: int, cutoff, kind: str):
+    def __init__(self, order: int, cutoff, kind: str, then: tuple[list[float], ...] = ()):
+        """`then` adds more second-order sections after the Butterworth filter."""
         self._sos = butter(order, cutoff, btype=kind, fs=SAMPLE_RATE, output="sos")
+        if then:
+            self._sos = np.vstack((self._sos, then))
         self.reset()
 
     def reset(self) -> None:
@@ -53,44 +56,62 @@ class Effect:
         raise NotImplementedError
 
 
+def _peaking(frequency: float, gain_db: float, q: float) -> list[float]:
+    """One EQ bell as a filter section (Robert Bristow-Johnson's cookbook)."""
+    a = 10 ** (gain_db / 40)
+    w = 2 * np.pi * frequency / SAMPLE_RATE
+    alpha = np.sin(w) / (2 * q)
+    b0, b1, b2 = 1 + alpha * a, -2 * np.cos(w), 1 - alpha * a
+    a0, a1, a2 = 1 + alpha / a, -2 * np.cos(w), 1 - alpha / a
+    return [b0 / a0, b1 / a0, b2 / a0, 1.0, a1 / a0, a2 / a0]
+
+
 class CleanMic(Effect):
     """Removes background noise, then levels and brightens the voice.
 
-    Works on 30 ms windows every 10 ms, which delays the voice by 20 ms.
+    The noise is removed by DeepFilterNet when it is available (`helper`). When
+    it is missing, still loading, or late because the PC is busy, a built-in
+    method takes over: it learns the noise in every frequency band, also while
+    you talk (Gerkmann and Hendriks, 2012), and turns each band down by how much
+    of it is noise (log-spectral amplitude estimator, Ephraim and Malah). Both
+    delay the voice by 20 ms, so they can trade places unnoticed.
 
-    1. Noise removal: learns the noise in every frequency band, also while you
-       talk (Gerkmann and Hendriks, 2012), and turns each band down by how much
-       of it is noise (log-spectral amplitude estimator, Ephraim and Malah).
-    2. Gate: between words, and for sounds far quieter than your own voice such
-       as a TV across the room, the rest is faded down as well.
-    3. Voice polish: cuts rumble and boxiness, adds clarity, evens out the level.
-
-    It keeps learning the noise while it is switched off, so it is effective
-    from the first word after switching it on.
+    Either way, a gate then fades down what is left between words, such as a TV
+    across the room, and the voice is freed of rumble, made clearer, and kept at
+    an even level.
     """
 
     HOP = 480
     SIZE = 1440
     BAND_FLOOR = 10 ** (-26 / 20)  # quietest a single band can get
     GATE_FLOOR = 10 ** (-30 / 20)  # on top of that, when nobody speaks
+    HELPED_GATE_FLOOR = 10 ** (-18 / 20)  # gentler, as little noise is left
     BELOW_VOICE_DB = 10.0  # quieter than your usual level by this much: not you
     KEEP_OPEN_DB = 9.0  # once open, the gate tolerates this much less
     NO_PITCH_LIMIT = 0.25  # gate opening for sounds without a voice pitch
     PITCH_MEMORY = (22, 34)  # frames after a pitch when that limit starts and is full
     TARGET_DB = -16.0
     MAX_BOOST_DB = 20.0
+    WARM_UP = 20  # good blocks in a row before the helper takes over
 
-    def __init__(self) -> None:
+    def __init__(self, helper=None) -> None:
         super().__init__()
+        self._helper = helper
         frequencies = np.fft.rfftfreq(self.SIZE, 1 / SAMPLE_RATE)
         # Hann split over analysis and synthesis; at a third of overlap it sums to 1.5.
         hann = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(self.SIZE) / self.SIZE)
         self._window = np.sqrt(hann)
+        self._glide = np.linspace(1.0, 0.0, self.HOP) ** 2
         self._tone = self._tone_curve(frequencies)
         self._voice_bins = (frequencies >= 200) & (frequencies <= 10_000)
         self._pitch_bins = (frequencies >= 60) & (frequencies <= 1500)
         echo = np.fft.irfft(np.abs(np.fft.rfft(self._window, 2 * self.SIZE)) ** 2)
         self._window_echo = (echo / echo[0])[: self.SIZE // 2]
+
+        # The same tone as _tone_curve, for the helper's output.
+        bells = (_peaking(320, -2.5, 0.9), _peaking(4500, 3.5, 0.8), _peaking(11000, 1.5, 1.0))
+        self._equalizer = Filter(4, 80, "highpass", then=bells)
+
         self._noise = np.full(len(frequencies), 1e-6)
         self._present = np.full(len(frequencies), 0.5)
         self._learned = 0
@@ -121,22 +142,33 @@ class CleanMic(Effect):
         self._boost_db = 0.0
         self._squeeze_db = 0.0
         self._gain = 1.0
+        self._warm = 0
+        self._last = 0.0  # the helper's newest sample
+        self._helped_recent = np.zeros(self.SIZE)
+
+    @property
+    def helped(self) -> bool:
+        """True while DeepFilterNet does the work."""
+        return self._warm >= self.WARM_UP
 
     def run(self, x: np.ndarray, enabled: bool) -> np.ndarray:
         if self._mix == 0.0 and not enabled:
-            for frame in self._frames(x):
-                self._learn(np.abs(np.fft.rfft(frame * self._window)) ** 2)
+            # Keep learning the noise, to be effective from the first word.
+            for _hop in self._hops(x):
+                self._learn(np.abs(np.fft.rfft(self._recent * self._window)) ** 2)
             return x
         return super().run(x, enabled)
 
-    def _frames(self, x: np.ndarray):
-        """Cut the input into overlapping windows, whatever the block size."""
+    def _hops(self, x: np.ndarray):
+        """Cut the input into 10 ms pieces, whatever the block size."""
         waiting = np.concatenate((self._waiting, x))
         while len(waiting) >= self.HOP:
-            self._recent = np.concatenate((self._recent[self.HOP :], waiting[: self.HOP]))
-            waiting = waiting[self.HOP :]
-            yield self._recent
+            hop, waiting = waiting[: self.HOP], waiting[self.HOP :]
+            self._recent = np.concatenate((self._recent[self.HOP :], hop))
+            yield hop
         self._waiting = waiting
+
+    # -- built-in noise removal ------------------------------------------------
 
     def _learn(self, power: np.ndarray) -> None:
         """Follow the noise level of each band, ignoring bands that hold speech."""
@@ -157,9 +189,7 @@ class CleanMic(Effect):
         self._noise += 0.2 * (guess - self._noise)
         np.maximum(self._noise, 1e-9, out=self._noise)
 
-    def _denoise(self, spectrum: np.ndarray) -> np.ndarray:
-        power = np.abs(spectrum) ** 2
-        self._learn(power)
+    def _denoise(self, power: np.ndarray) -> np.ndarray:
         ratio = np.minimum(power / self._noise, 1000.0)
         prior = 0.97 * self._clean_power / self._noise + 0.03 * np.maximum(ratio - 1.0, 0.0)
         prior = np.maximum(prior, 10 ** (-25 / 10))
@@ -169,6 +199,12 @@ class CleanMic(Effect):
         self._clean_power = gain * gain * power
         return np.maximum(gain, self.BAND_FLOOR)
 
+    # -- gate and level --------------------------------------------------------
+
+    def _loudness_db(self, power: np.ndarray) -> float:
+        voice = float(np.sum(power[self._voice_bins]))
+        return 10 * np.log10(voice * 2 / (self.SIZE * self.SIZE * 0.5) + 1e-12)
+
     def _has_pitch(self, power: np.ndarray) -> bool:
         """True if the sound repeats 75 to 400 times a second, as a voice does."""
         repeat = np.fft.irfft(power * self._pitch_bins, self.SIZE)
@@ -176,20 +212,15 @@ class CleanMic(Effect):
         score = repeat[low:high] / (repeat[0] + 1e-12) / self._window_echo[low:high]
         return float(np.max(score)) > 0.45
 
-    def _open_gate(self, power: np.ndarray, gain: np.ndarray) -> float:
+    def _open_gate(
+        self, power: np.ndarray, level_db: float, clear: float, pitch_only: bool
+    ) -> None:
         """How far to open for this window: 1 for your voice, 0 for background."""
-        bins = self._voice_bins
-        voice = float(np.sum((gain[bins] ** 2) * power[bins]))
-        noise = float(np.sum(self._noise[bins]))
-        level_db = 10 * np.log10(voice * 2 / (self.SIZE * self.SIZE * 0.5) + 1e-12)
-        clarity_db = 10 * np.log10(voice / noise + 1e-12)
-
-        clear = float(np.clip((clarity_db + 3.0) / 6.0, 0.0, 1.0))
         margin = self.BELOW_VOICE_DB + (self.KEEP_OPEN_DB if self._gate > 0.5 else 0.0)
         near = float(np.clip((level_db - self._voice_db + margin) / 6.0 + 1.0, 0.0, 1.0))
         wanted = min(clear, near)
         # Faint leftovers of a click can look regular too, hence the first check.
-        if wanted > 0.2 and self._has_pitch(gain * gain * power):
+        if wanted > 0.2 and self._has_pitch(power):
             self._since_pitch = 0
             self._follow_voice(level_db)
         self._voice_db = max(-60.0, self._voice_db - 0.003)  # 0.3 dB a second
@@ -199,17 +230,17 @@ class CleanMic(Effect):
         elif self._hold:
             self._hold -= 1
             wanted = max(wanted, self._gate)
-
-        start, full = self.PITCH_MEMORY
-        fade = np.clip((self._since_pitch - start) / (full - start), 0.0, 1.0)
-        wanted = min(wanted, 1.0 - fade * (1.0 - self.NO_PITCH_LIMIT))
-        self._since_pitch = min(self._since_pitch + 1, full)
+        if pitch_only:
+            # Clicks, rattles and typing only get through while you are speaking.
+            start, full = self.PITCH_MEMORY
+            fade = np.clip((self._since_pitch - start) / (full - start), 0.0, 1.0)
+            wanted = min(wanted, 1.0 - fade * (1.0 - self.NO_PITCH_LIMIT))
+        self._since_pitch = min(self._since_pitch + 1, self.PITCH_MEMORY[1])
 
         speed = 0.7 if wanted > self._gate else 0.2
         self._gate += speed * (wanted - self._gate)
         if self._gate > 0.6 and level_db > self._voice_db - 12.0:
             self._level_voice(level_db)
-        return self._gate
 
     def _follow_voice(self, level_db: float) -> None:
         """Learn how loud you usually are. Quick at first, then in small steps, so
@@ -231,23 +262,70 @@ class CleanMic(Effect):
             squeeze - self._squeeze_db
         )
 
-    def process(self, x: np.ndarray) -> np.ndarray:
-        pieces = [self._ready]
-        for frame in self._frames(x):
-            spectrum = np.fft.rfft(frame * self._window)
-            gain = self._denoise(spectrum)
-            gate = self._open_gate(np.abs(spectrum) ** 2, gain)
-            floor = self.GATE_FLOOR
-            loudness = 10 ** ((self._boost_db + self._squeeze_db) / 20)
-            total = (floor + (1.0 - floor) * gate * gate) * loudness
+    def _volume(self, floor: float) -> np.ndarray:
+        """Gate and level as a smooth curve over one hop."""
+        total = (floor + (1.0 - floor) * self._gate**2) * 10 ** (
+            (self._boost_db + self._squeeze_db) / 20
+        )
+        curve = np.linspace(self._gain, total, self.HOP, endpoint=False)
+        self._gain = total
+        return curve
 
-            voice = np.fft.irfft(spectrum * gain * self._tone, self.SIZE)
-            self._tail += voice * self._window / 1.5
-            ramp = np.linspace(self._gain, total, self.HOP, endpoint=False)
-            self._gain = total
-            pieces.append(self._tail[: self.HOP] * ramp)
-            self._tail = np.concatenate((self._tail[self.HOP :], np.zeros(self.HOP)))
-        ready = np.concatenate(pieces)
+    # -- one hop -------------------------------------------------------------------
+
+    def _built_in(self, spectrum: np.ndarray, power: np.ndarray, in_charge: bool) -> np.ndarray:
+        gain = self._denoise(power)
+        self._tail += (
+            np.fft.irfft(spectrum * gain * self._tone, self.SIZE) * self._window / 1.5
+        )
+        out = self._tail[: self.HOP].copy()
+        self._tail = np.concatenate((self._tail[self.HOP :], np.zeros(self.HOP)))
+        if in_charge:
+            kept = gain * gain * power
+            noise = float(np.sum(self._noise[self._voice_bins]))
+            clarity_db = 10 * np.log10(float(np.sum(kept[self._voice_bins])) / noise + 1e-12)
+            clear = float(np.clip((clarity_db + 3.0) / 6.0, 0.0, 1.0))
+            self._open_gate(kept, self._loudness_db(kept), clear, pitch_only=True)
+        return out
+
+    def _from_helper(self, cleaned: np.ndarray, in_charge: bool) -> np.ndarray:
+        out = self._equalizer(cleaned)
+        self._helped_recent = np.concatenate((self._helped_recent[self.HOP :], out))
+        if in_charge:
+            power = np.abs(np.fft.rfft(self._helped_recent * self._window)) ** 2
+            # The window reacts late to a first word, the newest 10 ms do not.
+            newest_db = 20 * np.log10(float(np.sqrt(np.mean(out**2))) + 1e-6)
+            level_db = max(self._loudness_db(power), newest_db)
+            clear = float(np.clip((level_db + 66.0) / 6.0, 0.0, 1.0))
+            self._open_gate(power, level_db, clear, pitch_only=False)
+        return out
+
+    def _clean_hop(self, hop: np.ndarray) -> np.ndarray:
+        spectrum = np.fft.rfft(self._recent * self._window)
+        power = np.abs(spectrum) ** 2
+        self._learn(power)
+
+        # The built-in method always runs along, so it can step in at any moment.
+        cleaned = self._helper.process(hop) if self._helper is not None else None
+        was_helped = self.helped
+        self._warm = min(self._warm + 1, self.WARM_UP) if cleaned is not None else 0
+        basic = self._built_in(spectrum, power, in_charge=not self.helped)
+        if cleaned is None:
+            if was_helped:
+                # Nothing left to fade from, so glide over the step instead.
+                basic += (self._last - basic[0]) * self._glide
+            return basic * self._volume(self.GATE_FLOOR)
+        out = self._from_helper(cleaned, in_charge=self.helped)
+        if not self.helped:
+            return basic * self._volume(self.GATE_FLOOR)
+        if not was_helped:
+            fade = np.linspace(0.0, 1.0, self.HOP)
+            out = out * fade + basic * (1.0 - fade)
+        self._last = out[-1]
+        return out * self._volume(self.HELPED_GATE_FLOOR)
+
+    def process(self, x: np.ndarray) -> np.ndarray:
+        ready = np.concatenate([self._ready] + [self._clean_hop(hop) for hop in self._hops(x)])
         if len(ready) < len(x):  # only when blocks are not a multiple of 10 ms
             ready = np.concatenate((np.zeros(len(x) - len(ready)), ready))
         self._ready = ready[len(x) :]
@@ -476,15 +554,15 @@ class WalkieTalkie(Effect):
 class VoiceChain:
     """All effects in a fixed order: cleaning first, the bad network last."""
 
-    def __init__(self) -> None:
-        self._clean = CleanMic()
+    def __init__(self, helper=None) -> None:
+        self.clean = CleanMic(helper)
         self._demon = Demon()
         self._xbox = XboxMic()
         self._radio = WalkieTalkie()
         self._lag = WifiLag()
 
     def process(self, x: np.ndarray, active) -> np.ndarray:
-        x = self._clean.run(x, "clean" in active)
+        x = self.clean.run(x, "clean" in active)
         x = self._demon.run(x, "demon" in active)
         x = self._xbox.run(x, "xbox" in active)
         x = self._radio.run(x, "radio" in active)

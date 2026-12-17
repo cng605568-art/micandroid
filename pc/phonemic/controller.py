@@ -25,7 +25,7 @@ class Controller:
         self.board = board
         self._switches = dict.fromkeys(SWITCHES, False)
         self._switches["clean"] = config["clean_mic"]
-        mixer.active = self._active()
+        mixer.set_active(self._active())
         self._lock = threading.RLock()
         self._listeners: list[Callable[[], None]] = []
         self._stop = threading.Event()
@@ -75,7 +75,7 @@ class Controller:
             if was == on:
                 return
             self._switches[name] = on
-            self.mixer.active = self._active()
+            self.mixer.set_active(self._active())
             self.mixer.muted = self._switches["mute"]
             muted = self._switches["mute"]
         if name == "radio" and not on and not muted:
